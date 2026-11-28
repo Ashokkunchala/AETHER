@@ -200,6 +200,30 @@ class AudioIO:
     # ------------------------------------------------------------------
     # helpers
     # ------------------------------------------------------------------
+    def _device_name(self, device) -> str | None:
+        """Human-readable name for a PortAudio device index; None means default."""
+        if device is None:
+            return None
+        try:
+            info = sd.query_devices(device)
+            name = info.get("name") if isinstance(info, dict) else None
+            return name or str(device)
+        except Exception:  # noqa: BLE001
+            return str(device)
+
+    def _input_device_names(self) -> str:
+        """Comma-separated "index: name" list of capture-capable devices."""
+        try:
+            devices = sd.query_devices()
+            names = [
+                f"{i}: {d['name']}"
+                for i, d in enumerate(devices)
+                if d.get("max_input_channels", 0) > 0
+            ]
+            return ", ".join(names) if names else "none"
+        except Exception as exc:  # noqa: BLE001
+            return f"unknown ({exc})"
+
     def play_audio(self, audio_data: np.ndarray, sample_rate: int | None = None):
         """Backwards-compatible blocking play."""
         rate = sample_rate or self.sample_rate
