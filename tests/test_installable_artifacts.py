@@ -39,3 +39,15 @@ def test_binary_guide_is_honest_about_setup_vs_standalone():
     assert 'do not bypass unexplained' in guide
     assert 'not an offline installer' in guide and '14 days' in guide
     assert 'same successful run' in guide
+
+
+def test_stop_script_is_scoped_and_non_destructive():
+    ps1 = (ROOT / 'scripts/stop-aether.ps1').read_text()
+    bat = (ROOT / 'STOP-AETHER.bat').read_text()
+    assert 'SupportsShouldProcess' in ps1 and '-RemoveAutoStart' in ps1
+    assert 'AETHER Personal AI' in ps1 and 'app\\.main_enhanced' in ps1 and 'aether_cli' in ps1
+    assert 'Test-InAetherFolder' in ps1
+    # Stops processes only. It must not delete install files or kill by name.
+    assert 'Remove-Item -Recurse' not in ps1 and 'Stop-Process -Name' not in ps1
+    assert 'taskkill.exe /PID' in ps1
+    assert 'stop-aether.ps1' in bat and '-RemoveAutoStart' in bat
