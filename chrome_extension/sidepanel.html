@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AETHER</title>
+  <link rel="stylesheet" href="sidepanel.css" />
+</head>
+<body>
+  <header class="ap-header">
+    <div class="ap-brand">
+      <img src="icons/icon48.png" alt="" width="24" height="24" />
+      <span class="ap-title">AETHER</span>
+      <span class="ap-subtitle">Browser Bridge</span>
+    </div>
+    <div class="ap-status" id="bridge-status" title="Bridge status">
+      <span class="ap-dot" id="bridge-dot"></span>
+      <span id="bridge-label">connecting</span>
+    </div>
+  </header>
+
+  <div id="approval-banner" class="ap-approval" hidden>
+    <div class="ap-approval-text" id="approval-text">Approval required</div>
+    <div class="ap-approval-actions">
+      <button id="approve-btn" class="ap-btn ap-btn-approve" type="button">Approve</button>
+      <button id="deny-btn" class="ap-btn ap-btn-deny" type="button">Deny</button>
+    </div>
+  </div>
+
+  <main class="ap-main">
+    <section class="ap-timeline" id="timeline" aria-label="Execution timeline"></section>
+  </main>
+
+  <footer class="ap-footer">
+    <button id="stop-btn" class="ap-btn ap-btn-stop" type="button" title="Stop all browser automation">Stop</button>
+    <form id="command-form" class="ap-command-form" autocomplete="off">
+      <input id="command-input" class="ap-input" type="text"
+             placeholder="open example.com · tabs · switch 2 · read · reload · stop"
+             aria-label="Command" maxlength="500" />
+      <button class="ap-btn ap-btn-send" type="submit">Run</button>
+    </form>
+  </footer>
+
+  <script type="module" src="sidepanel.js"></script>
+</body>
+</html>

@@ -183,6 +183,17 @@ jobs:
         run: python -m pytest tests/test_browser_runtime.py tests/test_browser_dashboards.py -q
 
 
+  chrome-extension-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Unit-test extension dispatcher, command parser and content script
+        run: node --test "chrome_extension/tests/*.test.mjs"
+
+
   android-build:
     runs-on: ubuntu-latest
     steps:

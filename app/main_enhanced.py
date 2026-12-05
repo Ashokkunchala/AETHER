@@ -22,6 +22,7 @@ from app.ai_providers import (
     configured_provider_order,
     stream_chat,
 )
+from app.chrome_api import router as chrome_router
 from app.companion import router as companion_router
 from app.core.auth import require_api_token, require_master_token, token_auth
 from app.core.config import get_settings
@@ -115,6 +116,8 @@ app.include_router(live_voice_router)
 app.include_router(companion_router)
 app.include_router(mentor_router)
 app.include_router(devops_router)
+# Chrome bridge (native messaging host <-> extension) - see docs/CHROME-INTEGRATION.md.
+app.include_router(chrome_router)
 
 # Realtime brain + tool loop for the browser (see app/ws.py for the protocol).
 try:
