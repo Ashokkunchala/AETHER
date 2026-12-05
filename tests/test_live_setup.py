@@ -94,7 +94,11 @@ def test_write_opt_in_refuses_symlink(tmp_path):
     target.write_text("x")
     link = tmp_path / "typed-live.env"
     if hasattr(os, "symlink"):
-        os.symlink(target, link)
+        try:
+            os.symlink(target, link)
+        except OSError as exc:
+            # Windows needs SeCreateSymbolicLinkPrivilege (WinError 1314).
+            pytest.skip(f'symlinks unavailable on this host: {exc}')
         with pytest.raises(ValueError):
             write_opt_in(tmp_path, "ab" * 16, built["digest"], built["plan_json"])
 

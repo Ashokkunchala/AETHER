@@ -44,8 +44,8 @@ from fastapi import APIRouter, Query, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, ConfigDict, Field, RootModel, StrictBool, ValidationError
 from starlette.websockets import WebSocketState
 
-from app.core.ws_sessions import SessionIdentity, TicketStore
 from aether.core.brain import AETHERBrain
+from app.core.ws_sessions import SessionIdentity, TicketStore
 
 logger = logging.getLogger("aether.ws")
 

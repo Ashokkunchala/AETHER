@@ -11,7 +11,6 @@ import platform
 import re
 import sys
 
-
 PACKAGES = {
     'local_api': ('fastapi', 'uvicorn'),
     'provider_chat': ('google-genai',),

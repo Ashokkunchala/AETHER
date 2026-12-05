@@ -24,14 +24,14 @@ def test_cli_name_preserves_command_but_displays_aether():
     'windows_agent/agent.py', 'windows_agent/reminder_notifier.py',
 ])
 def test_active_native_display_names(name):
-    source = (ROOT / name).read_text()
+    source = (ROOT / name).read_text(encoding='utf-8')
     assert re.search(r'\bAETHER\b', source)
     assert 'com.ashok.aether' in source if name.endswith('.kt') else True
 
 
 def test_android_modes_and_live_parameters_keep_existing_storage_and_auth():
-    activity = (ROOT / 'android/app/src/main/java/com/ashok/aether/MainActivity.kt').read_text()
-    live = (ROOT / 'android/app/src/main/java/com/ashok/aether/LiveVoiceController.kt').read_text()
+    activity = (ROOT / 'android/app/src/main/java/com/ashok/aether/MainActivity.kt').read_text(encoding='utf-8')
+    live = (ROOT / 'android/app/src/main/java/com/ashok/aether/LiveVoiceController.kt').read_text(encoding='utf-8')
     for mode in ('friendly', 'funny', 'professional', 'calm', 'motivational'):
         assert f'"{mode}" to ' in activity
     assert '"aether_reminder_settings"' in activity
@@ -67,8 +67,8 @@ def test_local_voice_reuses_persisted_style_but_explicit_persona_wins(tmp_path, 
 
 
 def test_local_neural_wake_model_not_falsely_renamed():
-    source = (ROOT / 'aether/core/wakeword/wakeword_detector.py').read_text()
+    source = (ROOT / 'aether/core/wakeword/wakeword_detector.py').read_text(encoding='utf-8')
     assert 'model_name="aether"' in source
-    readme = (ROOT / 'README.md').read_text()
+    readme = (ROOT / 'README.md').read_text(encoding='utf-8')
     assert 'No custom AETHER neural model is bundled' in readme
     assert 'not "Hey AETHER"' in readme

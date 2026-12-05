@@ -1,8 +1,9 @@
 """Authenticated remote request/status only. No remote approval/execution route."""
 
+from typing import Literal
+
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, ConfigDict
-from typing import Literal
 
 from windows_agent.remote_read import RemoteReadStore
 

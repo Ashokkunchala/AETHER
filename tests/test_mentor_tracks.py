@@ -1,7 +1,7 @@
 """Coverage for source-linked added tracks, not a claim of teaching efficacy."""
 import pytest
 
-from aether.mentor_deep import DeepMentor, TRACKS, _lesson
+from aether.mentor_deep import TRACKS, DeepMentor, _lesson
 from aether.mentor_tracks import EXTRA_TRACKS
 
 

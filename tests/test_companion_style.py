@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from app.personality import SYSTEM_INSTRUCTIONS, language_instruction, mode_instruction
 from aether.core.brain import DEFAULT_SYSTEM
 from aether.personality_modes import COMPANION_GUIDANCE, MODES, ModeStore
+from app.personality import SYSTEM_INSTRUCTIONS, language_instruction, mode_instruction
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -80,7 +80,7 @@ def test_greeting_uses_text_not_html_and_clear_does_not_delete_backend_memory():
 
 
 def test_settings_scope_and_wake_word_are_truthful():
-    html = (ROOT / 'app/static/index.html').read_text()
+    html = (ROOT / 'app/static/index.html').read_text(encoding='utf-8')
     assert 'do not change Gemini Live audio' in html
     assert 'Hey Aether' in html and 'Hey AETHER' not in html
     assert 'saveHistory' in html and 'Live Voice has separate context' in html

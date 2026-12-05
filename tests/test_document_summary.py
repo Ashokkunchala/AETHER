@@ -54,14 +54,16 @@ def test_summary_route_auth_boundaries_and_no_writes(env):
     client, root = env
     path = root / 'notes.txt'
     text = 'The proposed deployment is a draft and needs approval. The expected deadline is not confirmed.\nNo payment or provider action has occurred.'
-    path.write_text(text)
+    # Write exact bytes: Path.write_text would translate \n to \r\n on Windows,
+    # shifting every excerpt offset relative to this source text.
+    path.write_bytes(text.encode('utf-8'))
     assert client.post('/api/documents/summary', json={'path':str(path)}).status_code == 401
     response = client.post('/api/documents/summary', headers=AUTH, json={'path':str(path)})
     assert response.status_code == 200
     data = response.json()
     assert data['ai_provider_used'] is False and data['saved'] is False
     assert data['path'] == str(path)
-    assert path.read_text() == text
+    assert path.read_text(encoding='utf-8') == text
     assert list(root.iterdir()) == [path]
     assert all(text[x['start']:x['end']] == x['text'] for x in data['excerpts'])
     outside = root.parent / 'outside-summary.txt'

@@ -102,7 +102,7 @@ def test_truncation_and_utf8_columns():
     assert result["finding_count"] == 101
     assert result["returned_count"] == 100 and result["partial"]
     unicode_result = review_shell('echo "అ" $(date)')
-    assert unicode_result["findings"][0]["column_utf8_zero_based"] == len('echo "అ" '.encode("utf-8"))
+    assert unicode_result["findings"][0]["column_utf8_zero_based"] == len('echo "అ" '.encode())
 
 
 def test_registry_preserves_existing_mentor_and_progress(tmp_path, monkeypatch):

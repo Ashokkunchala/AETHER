@@ -1,5 +1,4 @@
 import asyncio
-import json
 import sys
 from types import SimpleNamespace
 
@@ -22,7 +21,8 @@ def test_noninteractive_console_refuses_before_dispatch(monkeypatch):
 
 
 def test_json_read_bounded_plain_file(tmp_path):
-    source = tmp_path / 'spec.json';source.write_text('{"title":"data"}')
+    source = tmp_path / 'spec.json'
+    source.write_text('{"title":"data"}')
     assert console.load_json(str(source)) == {'title': 'data'}
     source.write_bytes(b'x' * 262145)
     with pytest.raises(ValueError):
@@ -51,12 +51,20 @@ def test_confirmation_exact_phrase_only(monkeypatch, capsys):
 def test_dashboard_created_only_after_registry_confirmation(tmp_path, monkeypatch):
     monkeypatch.setenv('AETHER_SECURITY_DB', str(tmp_path / 'security.db'))
     monkeypatch.setenv('AETHER_DASHBOARD_DIR', str(tmp_path / 'dashboards'))
-    spec = {'title': 'Sample', 'source_note': 'Fictional', 'as_of': '2026-11-17', 'metrics': [{'label': 'Count', 'value': '1', 'note': 'sample'}]}
+    spec = {
+        'title': 'Sample',
+        'source_note': 'Fictional',
+        'as_of': '2026-11-17',
+        'metrics': [{'label': 'Count', 'value': '1', 'note': 'sample'}],
+    }
     args = {'name': 'sample', 'spec': spec}
+
     async def reject(*_):
         return False
+
     async def approve(*_):
         return True
+
     assert not asyncio.run(console.dispatch('create_custom_dashboard', args, reject)).ok
     assert not (tmp_path / 'dashboards').exists()
     assert asyncio.run(console.dispatch('create_custom_dashboard', args, approve)).ok
@@ -74,10 +82,21 @@ def test_owner_console_parser_no_arbitrary_tools_or_yes_flag():
 
 def test_main_workflow_next_binds_step_before_prompt(tmp_path, monkeypatch, capsys):
     from aether.offline_workflows import WorkflowStore
+
     monkeypatch.setenv('AETHER_OFFLINE_WORKFLOW_DB', str(tmp_path / 'workflow.db'))
     monkeypatch.setenv('AETHER_SECURITY_DB', str(tmp_path / 'stop.db'))
     store = WorkflowStore()
-    identity = store.create({'title': 'Mock', 'steps': [{'operation': 'terraform_plan', 'inputs': {'document': {'format_version': '1.2', 'resource_changes': []}}}]})['workflow_id']
+    identity = store.create(
+        {
+            'title': 'Mock',
+            'steps': [
+                {
+                    'operation': 'terraform_plan',
+                    'inputs': {'document': {'format_version': '1.2', 'resource_changes': []}},
+                }
+            ],
+        }
+    )['workflow_id']
     monkeypatch.setattr(sys, 'argv', ['owner-console', 'workflow-next', '--id', identity])
     monkeypatch.setattr(sys, 'stdin', SimpleNamespace(isatty=lambda: True))
     monkeypatch.setattr('builtins.input', lambda _: 'APPROVE offline_workflow_run_next')

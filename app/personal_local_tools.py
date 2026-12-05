@@ -10,9 +10,9 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from aether.tools.registry import Risk, Tool, ToolRegistry
 from app import life_manager
 from app.personal_tool_chat import build_personal_registry
-from aether.tools.registry import Risk, Tool, ToolRegistry
 
 LOCAL_PROMPT = """You are AETHER. You can read the saved personal data exposed by
 this narrow profile and propose local writes only. Use tools before claiming data.

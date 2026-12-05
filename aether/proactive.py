@@ -292,8 +292,9 @@ class ProactiveRunner:
                 for event in events:
                     if event.get('state') == 'triggered' and event.get('metric') == 'cpu':
                         try:
-                            from aether.proactive_insights import cpu_offenders
                             import json
+
+                            from aether.proactive_insights import cpu_offenders
                             store.update_alert_details(event['id'], json.dumps(cpu_offenders(limit=5), separators=(',', ':')))
                         except Exception:
                             pass  # Attribution is best-effort; the alert stands without it.

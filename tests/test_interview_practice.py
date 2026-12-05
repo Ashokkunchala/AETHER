@@ -80,6 +80,7 @@ def test_registry_wiring_and_risk_levels():
 def test_execute_through_registry(tmp_path, monkeypatch):
     monkeypatch.setenv("AETHER_PRACTICE_DB", str(tmp_path / "practice.db"))
     import asyncio
+
     from aether.tools.builtin_tools import build_registry, reset_controllers
     reset_controllers()
     registry = build_registry(force=True)

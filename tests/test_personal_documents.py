@@ -53,11 +53,18 @@ def test_library_skips_secret_names_symlinks_and_noisy_folders(environment):
     (root / 'node_modules' / 'noise.md').write_text('Not indexed')
     outside = root.parent / 'outside.txt'
     outside.write_text('Outside')
-    (root / 'alias.txt').symlink_to(outside)
+    # Windows needs SeCreateSymbolicLinkPrivilege (WinError 1314); keep the
+    # non-symlink exclusions covered on hosts that cannot create links.
+    try:
+        (root / 'alias.txt').symlink_to(outside)
+        has_symlink = True
+    except OSError:
+        has_symlink = False
     data = client.get('/api/documents/library', headers=AUTH).json()
     assert [r['name'] for r in data['items']] == ['notes.txt']
     assert preview(client, root / 'credentials.txt').status_code == 403
-    assert preview(client, root / 'alias.txt').status_code == 403
+    if has_symlink:
+        assert preview(client, root / 'alias.txt').status_code == 403
     assert preview(client, root / 'node_modules' / 'noise.md').status_code == 403
 
 
@@ -65,13 +72,15 @@ def test_preview_exact_text_partial_notice_and_no_source_changes(environment):
     client, root = environment
     path = root / 'notes.md'
     text = '<script>untrusted text</script>\n' + ('A' * 60001)
-    path.write_text(text)
+    # Write exact bytes: Path.write_text would translate \n to \r\n on Windows,
+    # so the decoded preview would not equal this source text.
+    path.write_bytes(text.encode('utf-8'))
     response = preview(client, path)
     assert response.status_code == 200
     data = response.json()
     assert data['text'] == text[:60000]
     assert data['partial'] is True and data['saved'] is False
-    assert path.read_text() == text
+    assert path.read_text(encoding='utf-8') == text
 
 
 def test_private_key_shaped_content_rejected(environment):

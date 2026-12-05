@@ -4,9 +4,9 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from app.personal_data import MemoryCreate, _connect, create_memory
 from aether.memory.controls import correct_memory, review_memory_duplicates, search_memories
 from aether.tools.builtin_tools import build_registry
+from app.personal_data import MemoryCreate, _connect, create_memory
 
 
 @pytest.fixture(autouse=True)

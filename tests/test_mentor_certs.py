@@ -42,7 +42,6 @@ def test_cert_plan_persist_saves_local_sessions(tmp_path):
 
 
 def test_cert_plan_rejects_bad_input(tmp_path):
-    store = MentorStore(tmp_path / "mentor.db")
     with pytest.raises(ValueError, match="Unknown certification"):
         cert_plan("ccie", "2026-12-01")
     with pytest.raises(ValueError, match="YYYY-MM-DD"):

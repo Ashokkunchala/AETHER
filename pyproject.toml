@@ -91,6 +91,9 @@ follow_imports = "skip"
 testpaths = ["tests"]
 python_files = ["test_*.py"]
 asyncio_mode = "auto"
+# Pin the current fixture-loop behavior explicitly; pytest-asyncio >=1.4 warns
+# that the unset default will change to "function" scope in a future release.
+asyncio_default_fixture_loop_scope = "fixture-scope"
 addopts = "-v --cov=app --cov-report=term-missing --basetemp=.pytest-tmp"
 
 [tool.setuptools]

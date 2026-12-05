@@ -14,8 +14,8 @@ from typing import Any
 
 import httpx
 
-from app.config import Settings
 from aether.telemetry import record_runtime_event
+from app.config import Settings
 
 logger = logging.getLogger("aether.providers")
 

@@ -11,7 +11,6 @@ import json
 import sys
 from pathlib import Path
 
-
 ALLOWED = frozenset({
     'create_custom_dashboard', 'discover_local_files', 'review_job_evidence',
     'offline_workflow_create', 'offline_workflow_status',
@@ -20,10 +19,10 @@ ALLOWED = frozenset({
 
 
 def registry():
-    from aether.tools.registry import ToolRegistry
     from aether.custom_dashboard import register_dashboard_tools
     from aether.file_discovery import register_file_discovery
     from aether.offline_workflows import register_offline_workflows
+    from aether.tools.registry import ToolRegistry
     result = ToolRegistry()
     register_dashboard_tools(result)
     register_file_discovery(result)

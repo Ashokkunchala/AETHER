@@ -6,9 +6,9 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from aether.security import SecurityStore
 from app import integrations, provider_approvals
 from app.core.auth import token_auth
-from aether.security import SecurityStore
 
 TOKEN = 'aether-provider-approval-test-token-long-enough'
 AUTH = {'Authorization': 'Bearer ' + TOKEN}

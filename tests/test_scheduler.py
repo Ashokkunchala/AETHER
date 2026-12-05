@@ -5,9 +5,9 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from aether.tools.registry import Risk, Tool, ToolRegistry
 from app.personal_data import _connect, _now
 from app.scheduler import ScheduleRunner
-from aether.tools.registry import Risk, Tool, ToolRegistry
 
 
 def _create_due_schedule() -> int:

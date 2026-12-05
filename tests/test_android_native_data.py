@@ -1,13 +1,13 @@
-from pathlib import Path
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 JAVA = ROOT / "android/app/src/main/java/com/ashok/aether"
 
 
 def test_native_data_is_integrated_not_backend_or_shell():
-    card = (JAVA / "NativeDataCard.kt").read_text()
-    assert "NativeDataCard()" in (JAVA / "MainActivity.kt").read_text()
+    card = (JAVA / "NativeDataCard.kt").read_text(encoding='utf-8')
+    assert "NativeDataCard()" in (JAVA / "MainActivity.kt").read_text(encoding='utf-8')
     for forbidden in ("HttpURLConnection", "okhttp", "TokenVault", "ProcessBuilder", "Runtime.getRuntime", "takePersistableUriPermission", "getLastKnownLocation", "requestLocationUpdates"):
         assert forbidden not in card
     assert "Dispatchers.IO" in card
@@ -29,7 +29,7 @@ def test_permissions_are_readonly_foreground_and_picker_scoped():
 
 
 def test_calendar_reads_instances_and_edits_only_via_composer():
-    card = (JAVA / "NativeDataCard.kt").read_text()
+    card = (JAVA / "NativeDataCard.kt").read_text(encoding='utf-8')
     assert "CalendarContract.Instances.CONTENT_URI" in card
     assert "start + 7 * 86_400_000L" in card
     assert "rows.size < 21" in card and "result.take(20)" in card
@@ -41,7 +41,7 @@ def test_calendar_reads_instances_and_edits_only_via_composer():
 
 
 def test_image_stream_and_pixels_are_bounded_and_explicit():
-    card = (JAVA / "NativeDataCard.kt").read_text()
+    card = (JAVA / "NativeDataCard.kt").read_text(encoding='utf-8')
     assert 'uri.scheme == "content"' in card
     assert 'setOf("image/jpeg", "image/png", "image/webp")' in card
     assert "8 * 1024 * 1024 + 1" in card
@@ -52,7 +52,7 @@ def test_image_stream_and_pixels_are_bounded_and_explicit():
 
 
 def test_location_one_shot_has_timeout_age_accuracy_and_cancel_gates():
-    card = (JAVA / "NativeDataCard.kt").read_text()
+    card = (JAVA / "NativeDataCard.kt").read_text(encoding='utf-8')
     assert "withTimeout(20_000)" in card
     assert "Build.VERSION.SDK_INT >= 30" in card
     assert "LocationManager.NETWORK_PROVIDER" in card
@@ -66,6 +66,6 @@ def test_location_one_shot_has_timeout_age_accuracy_and_cancel_gates():
 
 
 def test_native_policy_has_executable_jvm_boundary_tests():
-    tests = (ROOT / "android/app/src/test/java/com/ashok/aether/NativeDataPolicyTest.kt").read_text()
+    tests = (ROOT / "android/app/src/test/java/com/ashok/aether/NativeDataPolicyTest.kt").read_text(encoding='utf-8')
     for case in ("sampleBoundsAndRounding", "rejectsHostileImageDimensions", "rejectsStaleFutureAndInvalidFixes", "proximityNeedsWholeAccuracyCircle", "distanceHandlesDatelineAndPoles"):
         assert case in tests

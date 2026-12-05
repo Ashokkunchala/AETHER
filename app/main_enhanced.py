@@ -14,6 +14,7 @@ from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 
+from aether.telemetry import provider_health_summary, runtime_events
 from app.ai_providers import (
     NO_PROVIDER_DETAIL,
     build_openai_messages,
@@ -21,28 +22,27 @@ from app.ai_providers import (
     configured_provider_order,
     stream_chat,
 )
+from app.companion import router as companion_router
 from app.core.auth import require_api_token, require_master_token, token_auth
 from app.core.config import get_settings
-from app.live_voice import router as live_voice_router
-from app.life_manager import router as life_manager_router
-from app.personal_contacts import router as contacts_router
-from app.personal_research import router as research_router
-from app.personal_documents import router as documents_router
-from app.companion import router as companion_router
 from app.devops_api import router as devops_router
 from app.integrations import router as integrations_router
+from app.life_manager import router as life_manager_router
+from app.live_voice import router as live_voice_router
 from app.mentor_api import router as mentor_router
 from app.middleware.rate_limit import ApiRateLimitMiddleware
 from app.middleware.request_size import DEFAULT_API_BODY_LIMIT, RequestBodyLimitMiddleware
 from app.middleware.security import SecurityHeadersMiddleware
+from app.personal_contacts import router as contacts_router
 from app.personal_dashboard import router as personal_dashboard_router
 from app.personal_data import get_memory_context
 from app.personal_data import router as personal_data_router
+from app.personal_documents import router as documents_router
+from app.personal_research import router as research_router
 from app.personality import SYSTEM_INSTRUCTIONS, language_instruction, mode_instruction
 from app.scheduler import ScheduleRunner
 from app.schemas import ChatRequest, ChatResponse
 from app.services.gemini_service import gemini_service
-from aether.telemetry import provider_health_summary, runtime_events
 
 # Structured logging
 logging.basicConfig(

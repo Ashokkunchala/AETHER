@@ -100,7 +100,7 @@ def test_truncation_and_utf8_columns():
     assert result["finding_count"] == 101
     assert result["returned_count"] == 100 and result["partial"]
     unicode_result = review_javascript('const label = "అ"; eval(value)')
-    assert unicode_result["findings"][0]["column_utf8_zero_based"] == len('const label = "అ"; '.encode("utf-8"))
+    assert unicode_result["findings"][0]["column_utf8_zero_based"] == len('const label = "అ"; '.encode())
 
 
 def test_registry_preserves_existing_mentor_and_progress(tmp_path, monkeypatch):

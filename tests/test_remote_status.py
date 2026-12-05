@@ -8,7 +8,6 @@ from windows_agent import remote_status as mod
 from windows_agent.agent import app
 from windows_agent.remote_read import RemoteReadStore
 
-
 SNAPSHOT = {
     "cpu_percent_reported": 12.5,
     "cpu_cores_logical": 8,

@@ -33,8 +33,8 @@ def test_legacy_data_is_copied_not_moved_and_never_overwrites(tmp_path, monkeypa
     legacy_home.mkdir(parents=True)
     (legacy_home / "state.json").write_text("{}")
     legacy_compat._copy_legacy_data()
-    assert (tmp_path / "data" / "aether.sqlite3").read_text() == "old"
+    assert (tmp_path / "data" / "aether.sqlite3").read_text(encoding='utf-8') == "old"
     assert (tmp_path / "data" / (OLD + ".sqlite3")).exists()
-    assert (tmp_path / "data" / "aether-existing.txt").read_text() == "new"
+    assert (tmp_path / "data" / "aether-existing.txt").read_text(encoding='utf-8') == "new"
     assert (tmp_path / "home" / ".aether" / "state.json").exists()
     assert (legacy_home / "state.json").exists()

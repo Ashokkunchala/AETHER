@@ -4,7 +4,6 @@ import os
 from ctypes import POINTER, cast
 from typing import Any
 
-import psutil
 import pyautogui
 from comtypes import CLSCTX_ALL
 from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
