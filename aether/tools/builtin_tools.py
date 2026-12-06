@@ -287,6 +287,8 @@ def build_registry(force: bool = False) -> ToolRegistry:
     register_file_creation(registry)
     from aether.youtube_search import register_youtube_search
     register_youtube_search(registry)
+    from aether.chrome_tools import register_chrome_tools
+    register_chrome_tools(registry)
     from aether.job_tracker import register_job_tracker
     register_job_tracker(registry)
     from aether.interview_practice import register_interview_practice
