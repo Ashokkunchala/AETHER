@@ -91,3 +91,20 @@ test('resolveTarget rejects empty input', () => {
   assert.match(resolveTarget('').error, /nothing to open/);
   assert.match(resolveTarget('   ').error, /nothing to open/);
 });
+
+test('screenshot and wait commands', () => {
+  assert.deepEqual(parseCommand('screenshot'), { action: 'screenshot', args: {} });
+  assert.deepEqual(parseCommand('capture'), { action: 'screenshot', args: {} });
+  assert.deepEqual(parseCommand('wait'), { action: 'wait_ready', args: {} });
+  assert.deepEqual(parseCommand('wait for the page'), { action: 'wait_ready', args: {} });
+});
+
+test('scroll commands with optional amount', () => {
+  assert.deepEqual(parseCommand('scroll down'), { action: 'scroll', args: { direction: 'down' } });
+  assert.deepEqual(parseCommand('SCROLL UP'), { action: 'scroll', args: { direction: 'up' } });
+  assert.deepEqual(parseCommand('scroll left 400'), { action: 'scroll', args: { direction: 'left', amount: 400 } });
+  const bad = parseCommand('scroll down 999999');
+  assert.match(bad.error, /between 1 and 20000/);
+  const negative = parseCommand('scroll down -5');
+  assert.ok(negative.error || negative.action !== 'scroll');
+});

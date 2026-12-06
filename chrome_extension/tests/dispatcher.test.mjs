@@ -60,7 +60,13 @@ function makeChrome(overrides = {}) {
       async sendMessage(id, message) {
         calls.push(['sendMessage', id, message]);
         if (!tabs.has(id)) throw new Error('Could not establish connection');
+        if (overrides.onMessage) return overrides.onMessage(id, message);
         return overrides.pageResponse ?? { ok: true, info: { title: 'Page', url: 'https://aether.local/' } };
+      },
+      async captureVisibleTab(windowId, opts) {
+        calls.push(['captureVisibleTab', windowId, opts]);
+        if (overrides.captureError) throw new Error(overrides.captureError);
+        return overrides.captureUrl ?? 'data:image/png;base64,iVBORw0KGgo=';
       },
     },
     windows: {
@@ -86,8 +92,10 @@ async function expectDispatcherError(promise, code) {
 
 test('action names mirror the engine catalogue', () => {
   assert.deepEqual([...ACTION_NAMES].sort(), [
-    'activate_tab', 'close_tab', 'create_tab', 'get_active_tab', 'get_page_info',
-    'go_back', 'go_forward', 'list_tabs', 'navigate', 'ping', 'reload',
+    'activate_tab', 'click', 'close_tab', 'create_tab', 'fill_form', 'find_elements',
+    'get_active_tab', 'get_page_info', 'go_back', 'go_forward', 'list_tabs',
+    'navigate', 'ping', 'read_tabs', 'reload', 'screenshot', 'scroll',
+    'select_option', 'wait_ready',
   ]);
 });
 
@@ -243,3 +251,152 @@ function awaitRejectsSync(fn, code) {
     assert.equal(err.code, code);
   }
 }
+
+// ---------------------------------------------------------------------------
+// Phase 2: interaction actions
+// ---------------------------------------------------------------------------
+
+test('find_elements forwards to the content script', async () => {
+  const chrome = makeChrome({
+    onMessage: () => ({ ok: true, elements: [{ uid: 1, tag: 'button', text: 'Save' }], count: 1, truncated: false }),
+  });
+  const dispatch = createDispatcher(chrome);
+  const result = await dispatch('find_elements', { selector: 'form', limit: 5 });
+  assert.equal(result.tab_id, 1);
+  assert.equal(result.count, 1);
+  assert.equal(result.elements[0].tag, 'button');
+  const sent = chrome.calls.find((c) => c[0] === 'sendMessage');
+  assert.deepEqual(sent[2], { type: 'aether_find_elements', args: { selector: 'form', limit: 5 } });
+});
+
+test('find_elements validates limit and unknown fields', async () => {
+  const dispatch = createDispatcher(makeChrome());
+  await expectDispatcherError(dispatch('find_elements', { limit: 0 }), 'INVALID_ARGS');
+  await expectDispatcherError(dispatch('find_elements', { limit: 1.5 }), 'INVALID_ARGS');
+  await expectDispatcherError(dispatch('find_elements', { foo: 1 }), 'INVALID_ARGS');
+});
+
+test('click forwards uid/selector and approved flag', async () => {
+  const chrome = makeChrome({
+    onMessage: (_id, message) => {
+      if (message.args.approved) return { ok: true, clicked: true, label: 'Delete account' };
+      return { ok: true, needs_approval: true, matched: 'delete', label: 'Delete account' };
+    },
+  });
+  const dispatch = createDispatcher(chrome);
+  const first = await dispatch('click', { selector: 'button.danger' });
+  assert.equal(first.needs_approval, true);
+  const second = await dispatch('click', { selector: 'button.danger', approved: true });
+  assert.equal(second.clicked, true);
+});
+
+test('click requires exactly one of uid or selector', async () => {
+  const dispatch = createDispatcher(makeChrome());
+  await expectDispatcherError(dispatch('click', {}), 'INVALID_ARGS');
+  await expectDispatcherError(dispatch('click', { uid: 1, selector: 'a' }), 'INVALID_ARGS');
+  await expectDispatcherError(dispatch('click', { uid: -1 }), 'INVALID_ARGS');
+});
+
+test('fill_form validates fields and forwards them', async () => {
+  const chrome = makeChrome({
+    onMessage: () => ({ ok: true, filled: [{ selector: '#q', chars: 5 }], refused: [] }),
+  });
+  const dispatch = createDispatcher(chrome);
+  const result = await dispatch('fill_form', { fields: [{ selector: '#q', value: 'hello' }] });
+  assert.equal(result.filled[0].chars, 5);
+  await expectDispatcherError(dispatch('fill_form', { fields: 'nope' }), 'INVALID_ARGS');
+  await expectDispatcherError(dispatch('fill_form', {}), 'INVALID_ARGS');
+  await expectDispatcherError(dispatch('fill_form', { fields: [], extra: 1 }), 'INVALID_ARGS');
+});
+
+test('select_option validates target and value', async () => {
+  const chrome = makeChrome({
+    onMessage: () => ({ ok: true, selected: 'us-east-1', label: 'US East' }),
+  });
+  const dispatch = createDispatcher(chrome);
+  const result = await dispatch('select_option', { selector: '#region', value: 'us-east-1' });
+  assert.equal(result.selected, 'us-east-1');
+  await expectDispatcherError(dispatch('select_option', { selector: '#r' }), 'INVALID_ARGS');
+  await expectDispatcherError(dispatch('select_option', { selector: '#r', value: 5 }), 'INVALID_ARGS');
+});
+
+test('scroll validates direction and forwards amount', async () => {
+  const chrome = makeChrome({
+    onMessage: () => ({ ok: true, scroll_y: 600, direction: 'down', amount: 600 }),
+  });
+  const dispatch = createDispatcher(chrome);
+  const result = await dispatch('scroll', { direction: 'down', amount: 800 });
+  assert.equal(result.direction, 'down');
+  await expectDispatcherError(dispatch('scroll', { direction: 'north' }), 'INVALID_ARGS');
+  await expectDispatcherError(dispatch('scroll', {}), 'INVALID_ARGS');
+});
+
+test('wait_ready validates timeout and unwraps async content response', async () => {
+  const chrome = makeChrome({
+    onMessage: () => ({ ok: true, ready_state: 'complete', waited_ms: 10 }),
+  });
+  const dispatch = createDispatcher(chrome);
+  const result = await dispatch('wait_ready', { timeout_ms: 2000 });
+  assert.equal(result.ready_state, 'complete');
+  await expectDispatcherError(dispatch('wait_ready', { timeout_ms: 100 }), 'INVALID_ARGS');
+  await expectDispatcherError(dispatch('wait_ready', { timeout_ms: 'soon' }), 'INVALID_ARGS');
+});
+
+test('read_tabs reads every tab by default and honours tab_ids', async () => {
+  const chrome = makeChrome({
+    onMessage: (id, message) => {
+      if (id === 2) return { ok: false, error: { code: 'CONTENT_UNAVAILABLE', message: 'chrome:// page' } };
+      return { ok: true, info: { title: 'Page', url: 'https://aether.local/' } };
+    },
+  });
+  const dispatch = createDispatcher(chrome);
+  const all = await dispatch('read_tabs', {});
+  assert.equal(all.read, 1);
+  assert.equal(all.failed, 1);
+  assert.equal(all.pages[0].tab_id, 1);
+  assert.equal(all.errors[0].tab_id, 2);
+  assert.equal(all.errors[0].code, 'CONTENT_UNAVAILABLE');
+
+  const scoped = await dispatch('read_tabs', { tab_ids: [1] });
+  assert.equal(scoped.read, 1);
+  assert.equal(scoped.failed, 0);
+
+  await expectDispatcherError(dispatch('read_tabs', { tab_ids: Array.from({ length: 11 }, (_, i) => i) }), 'INVALID_ARGS');
+  await expectDispatcherError(dispatch('read_tabs', { tab_ids: 'all' }), 'INVALID_ARGS');
+});
+
+test('screenshot returns raw image data when compression is unavailable', async () => {
+  const chrome = makeChrome();
+  const dispatch = createDispatcher(chrome);
+  const result = await dispatch('screenshot', {});
+  assert.equal(result.mime, 'image/png');
+  assert.equal(result.data_b64, 'iVBORw0KGgo=');
+  assert.ok(chrome.calls.some((c) => c[0] === 'captureVisibleTab'));
+});
+
+test('screenshot requires the target tab to be active', async () => {
+  const dispatch = createDispatcher(makeChrome());
+  await expectDispatcherError(dispatch('screenshot', { tab_id: 2 }), 'NOT_ACTIVE');
+});
+
+test('screenshot maps capture failures and rejects unknown fields', async () => {
+  const dispatch = createDispatcher(makeChrome({ captureError: 'permission denied' }));
+  await expectDispatcherError(dispatch('screenshot', {}), 'CAPTURE_FAILED');
+  await expectDispatcherError(dispatch('screenshot', { quality: 2 }), 'INVALID_ARGS');
+});
+
+test('content script errors surface their own codes', async () => {
+  const chrome = makeChrome({
+    onMessage: () => ({ ok: false, error: { code: 'NO_ELEMENT', message: 'uid 9 missing' } }),
+  });
+  const dispatch = createDispatcher(chrome);
+  await expectDispatcherError(dispatch('click', { uid: 9 }), 'NO_ELEMENT');
+});
+
+test('missing content script maps to CONTENT_UNAVAILABLE for interactions', async () => {
+  const chrome = makeChrome();
+  chrome.tabs.sendMessage = async () => { throw new Error('Could not establish connection'); };
+  const dispatch = createDispatcher(chrome);
+  await expectDispatcherError(dispatch('find_elements', {}), 'CONTENT_UNAVAILABLE');
+  await expectDispatcherError(dispatch('scroll', { direction: 'down' }), 'CONTENT_UNAVAILABLE');
+});

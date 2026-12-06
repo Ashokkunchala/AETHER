@@ -51,9 +51,24 @@ export function parseCommand(raw, tabs = []) {
   if (/^(back|go back)$/.test(lower)) return { action: 'go_back', args: {} };
   if (/^(forward|go forward)$/.test(lower)) return { action: 'go_forward', args: {} };
   if (/^(reload|refresh)$/.test(lower)) return { action: 'reload', args: {} };
+  if (/^(screenshot|capture|screenshot the page)$/.test(lower)) return { action: 'screenshot', args: {} };
+  if (/^(wait|wait for (?:the )?page)$/.test(lower)) return { action: 'wait_ready', args: {} };
   if (/^(stop|halt|pause)$/.test(lower)) return { kind: 'stop', payload: { enabled: true } };
   if (/^(resume|continue|start)$/.test(lower)) return { kind: 'stop', payload: { enabled: false } };
   if (/^(status)$/.test(lower)) return { kind: 'status', payload: {} };
+
+  const scrollMatch = lower.match(/^scroll\s+(down|up|left|right)(?:\s+(\d+))?$/);
+  if (scrollMatch) {
+    const args = { direction: scrollMatch[1] };
+    if (scrollMatch[2] !== undefined) {
+      const amount = Number(scrollMatch[2]);
+      if (!Number.isInteger(amount) || amount < 1 || amount > 20000) {
+        return { error: 'scroll amount must be between 1 and 20000' };
+      }
+      args.amount = amount;
+    }
+    return { action: 'scroll', args };
+  }
 
   const switchMatch = lower.match(/^(?:switch|tab)\s+(\d+)$/);
   if (switchMatch) return tabByNumber(switchMatch[1], tabs, 'activate_tab');

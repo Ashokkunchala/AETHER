@@ -189,8 +189,35 @@ function forwardUiRequest(msg) {
 }
 
 // Side panel -> background request channel.
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+//
+// Origin validation: only messages coming from this extension's own pages
+// (chrome.runtime.id match AND a chrome-extension:// sender URL) are
+// accepted. Content scripts report the page URL as sender.url and web pages
+// cannot spoof sender.id, so both are rejected here (fail closed).
+const EXTENSION_URL_PREFIX = `chrome-extension://${chrome.runtime.id}/`;
+
+function isTrustedExtensionPage(sender) {
+  if (!sender || typeof sender !== 'object') return false;
+  if (sender.id !== chrome.runtime.id) return false;
+  return typeof sender.url === 'string' && sender.url.startsWith(EXTENSION_URL_PREFIX);
+}
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || typeof msg !== 'object') return false;
+  if (msg.type === 'aether_ui' || msg.type === 'aether_state') {
+    if (!isTrustedExtensionPage(sender)) {
+      console.warn('[AETHER] rejected message from untrusted sender:', sender?.url ?? sender?.id ?? 'unknown');
+      if (msg.type === 'aether_ui') {
+        sendResponse({
+          status: 'error',
+          error: { code: 'UNTRUSTED_SENDER', message: 'message origin is not the AETHER side panel' },
+        });
+        return false;
+      }
+      sendResponse({ connected: false, extension_version: manifestVersion(), pending_ui: 0, untrusted: true });
+      return false;
+    }
+  }
   if (msg.type === 'aether_ui') {
     forwardUiRequest(msg)
       .then(sendResponse)

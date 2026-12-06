@@ -77,10 +77,15 @@ def test_catalogue_lists_every_action_with_risk():
     assert catalogue['close_tab']['risk'] == 'medium'
     assert catalogue['list_tabs']['risk'] == 'low'
     assert catalogue['ping']['risk'] == 'safe'
+    assert catalogue['click']['risk'] == 'low'
+    assert catalogue['fill_form']['risk'] == 'medium'
+    assert catalogue['select_option']['risk'] == 'medium'
     # MEDIUM+ must require confirmation through the shared registry semantics.
     for name, spec in ACTIONS.items():
         if spec.risk >= Risk.MEDIUM:
-            assert name == 'close_tab', f'{name} should be classified carefully'
+            assert name in ('close_tab', 'fill_form', 'select_option'), (
+                f'{name} should be classified carefully'
+            )
 
 
 def test_dispatcher_action_parity_with_extension():
@@ -103,6 +108,8 @@ def test_manifest_declares_pinned_key_and_bridge_files():
     assert manifest['manifest_version'] == 3
     assert len(manifest['key']) > 100  # pinned ID so allowed_origins can be exact
     assert manifest['background']['service_worker'] == 'background.js'
+    assert 'nativeMessaging' in manifest['permissions']  # required by chrome.runtime.connectNative
+    assert set(manifest['permissions']) <= {'tabs', 'storage', 'sidePanel', 'nativeMessaging'}
     assert manifest['side_panel']['default_path'] == 'sidepanel.html'
     for icon in ('icons/icon16.png', 'icons/icon48.png', 'icons/icon128.png'):
         assert (REPO_ROOT / 'chrome_extension' / icon).is_file()
@@ -232,7 +239,7 @@ async def test_approvals_listing_hides_arguments(engine):
     assert len(listing) == 1
     entry = listing[0]
     assert entry['action'] == 'close_tab'
-    assert 'args' not in entry and '42' not in str(entry)
+    assert 'args' not in entry and 'tab_id' not in str(entry)
     assert set(entry) == {'pending_id', 'action', 'risk', 'age_s'}
 
 
@@ -331,3 +338,190 @@ async def test_detach_fails_pending_commands(engine):
     with pytest.raises(ChromeError) as exc:
         await in_flight
     assert exc.value.code == 'BRIDGE_OFFLINE'
+
+
+# --------------------------------------------------------------------------
+# Phase 2: DOM interaction actions
+# --------------------------------------------------------------------------
+
+def _swap_session(engine, **kwargs):
+    """Replace the fixture session with a purpose-built fake."""
+    engine.bridge.detach(engine._test_session)  # noqa: SLF001
+    session = FakeExtensionSession(engine.bridge, **kwargs)
+    engine.bridge.attach(session)
+    engine._test_session = session  # noqa: SLF001
+    return session
+
+
+async def test_new_interactions_dispatch_through_bridge(engine):
+    for action, args in (
+        ('find_elements', {'selector': 'form', 'limit': 5}),
+        ('scroll', {'direction': 'down', 'amount': 400}),
+        ('wait_ready', {'timeout_ms': 2000}),
+        ('read_tabs', {}),
+    ):
+        result = await engine.submit(action, args)
+        assert result['status'] == 'ok', action
+        assert result['result']['echo_args'] == args, action
+        assert audit_outcomes(engine, f'chrome.{action}') == ['started', 'completed']
+
+
+async def test_fill_form_and_select_option_require_approval(engine):
+    fill = await engine.submit('fill_form', {'fields': [{'selector': '#q', 'value': 'hello'}]})
+    assert fill['status'] == 'approval_required'
+    assert fill['risk'] == 'medium'
+    select = await engine.submit('select_option', {'selector': '#region', 'value': 'us-east-1'})
+    assert select['status'] == 'approval_required'
+    # Nothing executed before the decisions.
+    assert [m for m in engine._test_session.sent if m['type'] == 'execute'] == []  # noqa: SLF001
+
+    fill_result = await engine.decide(fill['pending_id'], approve=True)
+    assert fill_result['status'] == 'ok'
+    assert fill_result['result']['echo_args'] == {
+        'fields': [{'selector': '#q', 'value': 'hello'}],
+    }
+    select_result = await engine.decide(select['pending_id'], approve=True)
+    assert select_result['status'] == 'ok'
+    assert select_result['result']['echo_args'] == {'selector': '#region', 'value': 'us-east-1'}
+
+
+async def test_benign_click_executes_without_approval(engine):
+    result = await engine.submit('click', {'selector': 'button.save'})
+    assert result['status'] == 'ok'
+    assert audit_outcomes(engine, 'chrome.click') == ['started', 'completed']
+
+
+async def test_dangerous_click_escalates_then_executes_after_approval(engine):
+    session = _swap_session(
+        engine,
+        result={'needs_approval': True, 'matched': 'delete', 'label': 'Delete account'},
+    )
+    response = await engine.submit('click', {'selector': 'button.delete'})
+    assert response['status'] == 'approval_required'
+    assert response['reason'] == 'delete'
+    assert response['label'] == 'Delete account'
+    executes = [m for m in session.sent if m['type'] == 'execute']
+    assert len(executes) == 1
+    # Pre-approval the extension must NOT receive the approved flag.
+    assert executes[0]['args'] == {'selector': 'button.delete'}
+
+    # After approval the same click is re-dispatched with approved=true.
+    session.result = {'clicked': True, 'label': 'Delete account', 'url': 'https://example.com/'}
+    result = await engine.decide(response['pending_id'], approve=True)
+    assert result['status'] == 'ok'
+    executes = [m for m in session.sent if m['type'] == 'execute']
+    assert len(executes) == 2
+    assert executes[1]['args'] == {'selector': 'button.delete', 'approved': True}
+    assert audit_outcomes(engine, 'chrome.click') == [
+        'started', 'approval_required', 'started', 'completed',
+    ]
+
+
+async def test_dangerous_click_denied_never_reaches_the_page(engine):
+    session = _swap_session(
+        engine,
+        result={'needs_approval': True, 'matched': 'pay', 'label': 'Pay now'},
+    )
+    response = await engine.submit('click', {'selector': 'button.pay'})
+    assert response['status'] == 'approval_required'
+    decision = await engine.decide(response['pending_id'], approve=False)
+    assert decision == {'status': 'denied', 'action': 'click'}
+    assert len([m for m in session.sent if m['type'] == 'execute']) == 1  # the inspection only
+    assert audit_outcomes(engine, 'chrome.click') == ['started', 'approval_required', 'denied']
+
+
+async def test_client_cannot_preapprove_a_click(engine):
+    with pytest.raises(ChromeError) as exc:
+        await engine.submit('click', {'selector': 'button', 'approved': True})
+    assert exc.value.code == 'INVALID_ARGS'
+    assert 'approved' in exc.value.message
+
+
+@pytest.mark.parametrize('action,args', [
+    ('click', {}),                                    # neither uid nor selector
+    ('click', {'uid': 1, 'selector': 'a'}),           # both
+    ('click', {'uid': 'one'}),                        # bad uid type
+    ('fill_form', {'fields': []}),                    # empty
+    ('fill_form', {'fields': [{'uid': 1, 'value': 'x'}] * 11}),  # over cap
+    ('fill_form', {'fields': [{'selector': '#a', 'value': 'x' * 2001}]}),  # value too long
+    ('fill_form', {'fields': [{'selector': '#a'}]}),  # missing value
+    ('select_option', {'selector': '#a'}),            # missing value
+    ('select_option', {'selector': '#a', 'value': ''}),  # empty value
+    ('scroll', {'direction': 'north'}),               # bad direction
+    ('scroll', {'direction': 'down', 'amount': 0}),   # bad amount
+    ('wait_ready', {'timeout_ms': 100}),              # too short
+    ('wait_ready', {'timeout_ms': 99999}),            # too long
+    ('read_tabs', {'tab_ids': list(range(11))}),      # over cap
+    ('read_tabs', {'tab_ids': ['all']}),              # bad id type
+    ('find_elements', {'limit': 0}),                  # bad limit
+    ('find_elements', {'selector': 'x' * 301}),       # selector too long
+    ('screenshot', {'quality': 0.95}),                # quality out of range
+    ('screenshot', {'max_width': 100}),               # width out of range
+    ('screenshot', {'foo': 1}),                       # unknown field
+])
+async def test_phase2_argument_validation(engine, action, args):
+    with pytest.raises(ChromeError) as exc:
+        await engine.submit(action, args)
+    assert exc.value.code == 'INVALID_ARGS'
+
+
+async def test_screenshot_persists_file_and_strips_payload(engine, monkeypatch):
+    import base64
+
+    out_dir = Path(engine.store.path).parent / 'shots'
+    monkeypatch.setenv('AETHER_SCREENSHOT_OUTPUT', str(out_dir))
+    image_bytes = b'\x89PNG\r\n\x1a\n fake-pixel-data'
+    payload = base64.b64encode(image_bytes).decode('ascii')
+    _swap_session(
+        engine,
+        result={'mime': 'image/png', 'width': 4, 'height': 2, 'data_b64': payload},
+    )
+
+    result = await engine.submit('screenshot', {})
+    assert result['status'] == 'ok'
+    saved = result['result']
+    assert 'data_b64' not in saved
+    assert saved['bytes'] == len(image_bytes)
+    assert saved['mime'] == 'image/png'
+    path = Path(saved['path'])
+    assert path.is_file()
+    assert path.read_bytes() == image_bytes
+    assert path.parent == out_dir.resolve()
+    assert path.suffix == '.png'
+    assert audit_outcomes(engine, 'chrome.screenshot') == ['started', 'completed']
+
+
+async def test_screenshot_rejects_invalid_and_oversized_payloads(engine):
+    import base64
+
+    _swap_session(engine, result={'mime': 'image/png', 'data_b64': '!!!not-base64!!!'})
+    with pytest.raises(ChromeError) as exc:
+        await engine.submit('screenshot', {})
+    assert exc.value.code == 'EXECUTION_FAILED'
+
+    _swap_session(
+        engine,
+        result={'mime': 'image/png', 'data_b64': base64.b64encode(b'x' * 4_000_001).decode()},
+    )
+    with pytest.raises(ChromeError) as exc:
+        await engine.submit('screenshot', {})
+    assert exc.value.code == 'EXECUTION_FAILED'
+
+
+# --------------------------------------------------------------------------
+# Phase 2: content-script parity with aether/profile_browser.py
+# --------------------------------------------------------------------------
+
+def test_content_script_shares_sensitive_field_pattern():
+    from aether.profile_browser import FORBIDDEN_NAME, TEXT_TYPES
+
+    source = (REPO_ROOT / 'chrome_extension' / 'content.js').read_text(encoding='utf-8')
+    match = re.search(r'const FORBIDDEN_NAME =\s*/(.+)/i;', source)
+    assert match, 'FORBIDDEN_NAME regex not found in content.js'
+    # Python carries (?i) inline; JS uses the /i flag - the body must match.
+    assert match.group(1) == FORBIDDEN_NAME.pattern.removeprefix('(?i)')
+
+    types_match = re.search(r'const TEXT_INPUT_TYPES = \[([^\]]+)\];', source)
+    assert types_match, 'TEXT_INPUT_TYPES not found in content.js'
+    js_types = {piece.strip().strip('\'"') for piece in types_match.group(1).split(',')}
+    assert js_types == TEXT_TYPES

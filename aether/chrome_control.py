@@ -18,11 +18,14 @@ drive the engine with an in-memory fake.
 from __future__ import annotations
 
 import asyncio
+import base64
 import logging
+import os
 import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from aether.security import SecurityStore
@@ -35,6 +38,11 @@ DEFAULT_COMMAND_TIMEOUT_S = 30.0
 APPROVAL_TTL_S = 120
 MAX_TAB_ID = 10**9
 MAX_URL_LENGTH = 2048
+MAX_FIELDS = 10
+MAX_FIELD_VALUE = 2000
+MAX_SELECTOR_LENGTH = 300
+MAX_TAB_IDS = 10
+MAX_SCREENSHOT_BYTES = 4_000_000
 AUDIT_TASK = 'browser-operation'
 
 
@@ -159,6 +167,172 @@ def _v_reload(args: Any) -> dict[str, Any]:
     return out
 
 
+def _validate_target(args: dict[str, Any], out: dict[str, Any]) -> None:
+    """Exactly one of uid / selector (the element identity pair)."""
+    uid = args.get('uid')
+    selector = args.get('selector')
+    if (uid is None) == (selector is None):
+        raise ChromeError('INVALID_ARGS', 'exactly one of uid or selector is required')
+    if uid is not None:
+        if not isinstance(uid, int) or isinstance(uid, bool) or uid < 0 or uid > MAX_TAB_ID:
+            raise ChromeError('INVALID_ARGS', 'uid must be a non-negative integer')
+        out['uid'] = uid
+    else:
+        if not isinstance(selector, str) or not selector.strip() or len(selector) > MAX_SELECTOR_LENGTH:
+            raise ChromeError('INVALID_ARGS', f'selector must be a non-empty string up to {MAX_SELECTOR_LENGTH} characters')
+        out['selector'] = selector.strip()
+
+
+def _v_click(args: Any) -> dict[str, Any]:
+    parsed = _expect_object(args)
+    # NOTE: 'approved' is deliberately not accepted from clients - only the
+    # engine adds it after a recorded approval (prevents bypassing the danger
+    # check by sending approved=true directly).
+    _reject_unknown(parsed, frozenset({'tab_id', 'uid', 'selector'}))
+    out: dict[str, Any] = {}
+    tab_id = _validate_tab_id(parsed.get('tab_id'), required=False)
+    if tab_id is not None:
+        out['tab_id'] = tab_id
+    _validate_target(parsed, out)
+    return out
+
+
+def _v_fill(args: Any) -> dict[str, Any]:
+    parsed = _expect_object(args)
+    _reject_unknown(parsed, frozenset({'tab_id', 'fields'}))
+    out: dict[str, Any] = {}
+    tab_id = _validate_tab_id(parsed.get('tab_id'), required=False)
+    if tab_id is not None:
+        out['tab_id'] = tab_id
+    fields = parsed.get('fields')
+    if not isinstance(fields, list) or not 1 <= len(fields) <= MAX_FIELDS:
+        raise ChromeError('INVALID_ARGS', f'fields must be an array of 1-{MAX_FIELDS} entries')
+    normalised: list[dict[str, Any]] = []
+    for index, entry in enumerate(fields):
+        if not isinstance(entry, dict):
+            raise ChromeError('INVALID_ARGS', f'fields[{index}] must be an object')
+        _reject_unknown(entry, frozenset({'uid', 'selector', 'value'}))
+        value = entry.get('value')
+        if not isinstance(value, str) or len(value) > MAX_FIELD_VALUE:
+            raise ChromeError(
+                'INVALID_ARGS',
+                f'fields[{index}].value must be a string up to {MAX_FIELD_VALUE} characters',
+            )
+        field_out: dict[str, Any] = {'value': value}
+        _validate_target(entry, field_out)
+        normalised.append(field_out)
+    out['fields'] = normalised
+    return out
+
+
+def _v_select(args: Any) -> dict[str, Any]:
+    parsed = _expect_object(args)
+    _reject_unknown(parsed, frozenset({'tab_id', 'uid', 'selector', 'value'}))
+    out: dict[str, Any] = {}
+    tab_id = _validate_tab_id(parsed.get('tab_id'), required=False)
+    if tab_id is not None:
+        out['tab_id'] = tab_id
+    _validate_target(parsed, out)
+    value = parsed.get('value')
+    if not isinstance(value, str) or not value.strip() or len(value) > 200:
+        raise ChromeError('INVALID_ARGS', 'value must be a non-empty string up to 200 characters')
+    out['value'] = value
+    return out
+
+
+def _v_scroll(args: Any) -> dict[str, Any]:
+    parsed = _expect_object(args)
+    _reject_unknown(parsed, frozenset({'tab_id', 'direction', 'amount'}))
+    out: dict[str, Any] = {}
+    tab_id = _validate_tab_id(parsed.get('tab_id'), required=False)
+    if tab_id is not None:
+        out['tab_id'] = tab_id
+    direction = parsed.get('direction')
+    if direction not in ('down', 'up', 'left', 'right'):
+        raise ChromeError('INVALID_ARGS', 'direction must be down, up, left or right')
+    out['direction'] = direction
+    amount = parsed.get('amount')
+    if amount is not None:
+        if not isinstance(amount, int) or isinstance(amount, bool) or not 1 <= amount <= 20000:
+            raise ChromeError('INVALID_ARGS', 'amount must be an integer between 1 and 20000')
+        out['amount'] = amount
+    return out
+
+
+def _v_wait_ready(args: Any) -> dict[str, Any]:
+    parsed = _expect_object(args)
+    _reject_unknown(parsed, frozenset({'tab_id', 'timeout_ms'}))
+    out: dict[str, Any] = {}
+    tab_id = _validate_tab_id(parsed.get('tab_id'), required=False)
+    if tab_id is not None:
+        out['tab_id'] = tab_id
+    timeout_ms = parsed.get('timeout_ms')
+    if timeout_ms is not None:
+        if not isinstance(timeout_ms, int) or isinstance(timeout_ms, bool) or not 500 <= timeout_ms <= 15000:
+            raise ChromeError('INVALID_ARGS', 'timeout_ms must be an integer between 500 and 15000')
+        out['timeout_ms'] = timeout_ms
+    return out
+
+
+def _v_read_tabs(args: Any) -> dict[str, Any]:
+    parsed = _expect_object(args)
+    _reject_unknown(parsed, frozenset({'tab_ids'}))
+    tab_ids = parsed.get('tab_ids')
+    if tab_ids is None:
+        return {}
+    if not isinstance(tab_ids, list) or not 1 <= len(tab_ids) <= MAX_TAB_IDS:
+        raise ChromeError('INVALID_ARGS', f'tab_ids must be an array of 1-{MAX_TAB_IDS} tab ids')
+    normalised: list[int] = []
+    for value in tab_ids:
+        tab_id = _validate_tab_id(value, required=True)
+        if tab_id not in normalised:
+            normalised.append(tab_id)
+    return {'tab_ids': normalised}
+
+
+def _v_find_elements(args: Any) -> dict[str, Any]:
+    parsed = _expect_object(args)
+    _reject_unknown(parsed, frozenset({'tab_id', 'selector', 'limit'}))
+    out: dict[str, Any] = {}
+    tab_id = _validate_tab_id(parsed.get('tab_id'), required=False)
+    if tab_id is not None:
+        out['tab_id'] = tab_id
+    selector = parsed.get('selector')
+    if selector is not None:
+        if not isinstance(selector, str) or not selector.strip() or len(selector) > MAX_SELECTOR_LENGTH:
+            raise ChromeError(
+                'INVALID_ARGS',
+                f'selector must be a non-empty string up to {MAX_SELECTOR_LENGTH} characters',
+            )
+        out['selector'] = selector.strip()
+    limit = parsed.get('limit')
+    if limit is not None:
+        if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 50:
+            raise ChromeError('INVALID_ARGS', 'limit must be an integer between 1 and 50')
+        out['limit'] = limit
+    return out
+
+
+def _v_screenshot(args: Any) -> dict[str, Any]:
+    parsed = _expect_object(args)
+    _reject_unknown(parsed, frozenset({'tab_id', 'quality', 'max_width'}))
+    out: dict[str, Any] = {}
+    tab_id = _validate_tab_id(parsed.get('tab_id'), required=False)
+    if tab_id is not None:
+        out['tab_id'] = tab_id
+    quality = parsed.get('quality')
+    if quality is not None:
+        if not isinstance(quality, (int, float)) or isinstance(quality, bool) or not 0.3 <= quality <= 0.9:
+            raise ChromeError('INVALID_ARGS', 'quality must be a number between 0.3 and 0.9')
+        out['quality'] = float(quality)
+    max_width = parsed.get('max_width')
+    if max_width is not None:
+        if not isinstance(max_width, int) or isinstance(max_width, bool) or not 320 <= max_width <= 1920:
+            raise ChromeError('INVALID_ARGS', 'max_width must be an integer between 320 and 1920')
+        out['max_width'] = max_width
+    return out
+
+
 # --------------------------------------------------------------------------
 # Action catalogue
 # --------------------------------------------------------------------------
@@ -184,6 +358,17 @@ ACTIONS: dict[str, ActionSpec] = {
         ActionSpec('go_forward', Risk.LOW, 'History forward in a tab.', _v_tab_id_optional),
         ActionSpec('reload', Risk.LOW, 'Reload a tab (optional cache bypass).', _v_reload),
         ActionSpec('get_page_info', Risk.LOW, 'Read a bounded text/DOM summary of a page.', _v_tab_id_optional),
+        ActionSpec('find_elements', Risk.LOW, 'List visible interactive elements (uid, role, text).', _v_find_elements),
+        # Dangerous targets (buy/pay/delete/send...) escalate to an approval
+        # after inspection; benign clicks stay LOW.
+        ActionSpec('click', Risk.LOW, 'Click an element by uid/selector (sensitive targets need approval).', _v_click),
+        ActionSpec('scroll', Risk.LOW, 'Scroll the page in a direction.', _v_scroll),
+        ActionSpec('wait_ready', Risk.LOW, 'Wait until the page reaches a ready state.', _v_wait_ready),
+        ActionSpec('read_tabs', Risk.LOW, 'Read bounded page summaries for up to 10 tabs.', _v_read_tabs),
+        ActionSpec('screenshot', Risk.LOW, 'Capture the active tab viewport to a local file.', _v_screenshot),
+        # Typing into pages and changing selections are MEDIUM (explicit approval).
+        ActionSpec('fill_form', Risk.MEDIUM, 'Type into safe text fields (requires approval).', _v_fill),
+        ActionSpec('select_option', Risk.MEDIUM, 'Choose a dropdown option (requires approval).', _v_select),
         # Closing a tab can lose unsaved page state -> explicit approval.
         ActionSpec('close_tab', Risk.MEDIUM, 'Close a tab (requires approval).', _v_tab_id_required),
     )
@@ -409,11 +594,23 @@ class ChromeEngine:
         if self._is_stopped():
             raise ChromeError('STOPPED', 'browser automation is stopped')
         spec = ACTIONS[pending.action]
-        return await self._dispatch(spec, pending.args, timeout_s)
+        bridge_args: dict[str, Any] = pending.args
+        if pending.action == 'click':
+            # The danger check ran during inspection; the recorded approval now
+            # authorises the exact same click (scope hash covers original args).
+            bridge_args = {**pending.args, 'approved': True}
+        return await self._dispatch(spec, bridge_args, timeout_s)
 
     # -- internals ---------------------------------------------------------
 
-    def _request_approval(self, spec: ActionSpec, args: dict[str, Any]) -> dict[str, Any]:
+    def _request_approval(
+        self,
+        spec: ActionSpec,
+        args: dict[str, Any],
+        *,
+        reason: str | None = None,
+        label: str | None = None,
+    ) -> dict[str, Any]:
         tool = f'chrome.{spec.name}'
         key = self.store.request(tool, args, task=AUDIT_TASK, ttl=APPROVAL_TTL_S)
         pending_id = uuid.uuid4().hex
@@ -421,13 +618,18 @@ class ChromeEngine:
             key=key, tool=tool, action=spec.name, args=args, task=AUDIT_TASK,
         )
         self.store.audit(tool, 'approval_required')
-        return {
+        payload: dict[str, Any] = {
             'status': 'approval_required',
             'pending_id': pending_id,
             'action': spec.name,
             'risk': spec.risk.name.lower(),
             'expires_in_s': APPROVAL_TTL_S,
         }
+        if reason is not None:
+            payload['reason'] = reason
+        if label is not None:
+            payload['label'] = label
+        return payload
 
     def _purge_expired_approvals(self) -> None:
         stale = [
@@ -460,8 +662,57 @@ class ChromeEngine:
             self.store.audit(tool, 'failed:INTERNAL')
             log.exception('unexpected bridge failure for %s', tool)
             raise ChromeError('EXECUTION_FAILED', f'unexpected failure: {exc}') from exc
+
+        # Mid-flight escalation: the content script flagged a sensitive target
+        # (delete/buy/send...). Do NOT report completion - raise a real approval
+        # scoped to the original args; decide() re-dispatches with approved=true.
+        if spec.name == 'click' and isinstance(result, dict) and result.get('needs_approval') is True:
+            return self._request_approval(
+                spec,
+                args,
+                reason=str(result.get('matched') or 'sensitive target')[:160],
+                label=str(result.get('label') or '')[:160],
+            )
+
+        if spec.name == 'screenshot':
+            result = self._persist_screenshot(result)
+
         self.store.audit(tool, 'completed')
         return {'status': 'ok', 'action': spec.name, 'result': result}
+
+    def _persist_screenshot(self, result: Any) -> dict[str, Any]:
+        """Decode screenshot payload, write it to disk, return metadata only."""
+        if not isinstance(result, dict) or not isinstance(result.get('data_b64'), str):
+            raise ChromeError('EXECUTION_FAILED', 'screenshot result is missing image data')
+        try:
+            data = base64.b64decode(result['data_b64'], validate=True)
+        except (ValueError, TypeError) as exc:
+            raise ChromeError('EXECUTION_FAILED', 'screenshot data is not valid base64') from exc
+        if not data:
+            raise ChromeError('EXECUTION_FAILED', 'screenshot data is empty')
+        if len(data) > MAX_SCREENSHOT_BYTES:
+            raise ChromeError(
+                'EXECUTION_FAILED',
+                f'screenshot exceeds the {MAX_SCREENSHOT_BYTES} byte limit',
+            )
+        out_dir = Path(
+            os.environ.get('AETHER_SCREENSHOT_OUTPUT')
+            or (Path.home() / '.aether' / 'browser-screenshots')
+        )
+        out_dir.mkdir(parents=True, exist_ok=True)
+        ext = 'jpg' if result.get('mime') == 'image/jpeg' else 'png'
+        name = f"screenshot-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:8]}.{ext}"
+        path = out_dir / name
+        path.write_bytes(data)
+        if os.name == 'posix':
+            path.chmod(0o600)
+        return {
+            'path': str(path.resolve()),
+            'mime': result.get('mime'),
+            'width': result.get('width'),
+            'height': result.get('height'),
+            'bytes': len(data),
+        }
 
 
 # --------------------------------------------------------------------------
