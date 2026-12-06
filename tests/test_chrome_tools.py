@@ -119,8 +119,9 @@ def test_build_registry_includes_chrome_tools():
     assert reg.tools['chrome_run_plan'].confirm_required
     assert reg.tools['chrome_run_plan'].never_auto_approve
     # Schemas are valid Gemini-style declarations.
+    schema_names = {schema['name'] for schema in reg.get_tool_schemas(categories=['chrome'])}
+    assert CHROME_TOOLS <= schema_names
     for schema in reg.get_tool_schemas(categories=['chrome']):
-        assert schema['name'] in CHROME_TOOLS
         assert schema['parameters']['type'] == 'object'
 
 

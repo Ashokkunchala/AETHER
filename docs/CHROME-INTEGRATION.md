@@ -39,6 +39,7 @@ AETHER Side Panel ──sendMessage──► background.js (executor)
 | `aether/chrome_control.py` | `ChromeEngine`: validation, risk, approvals, stop, audit, `ChromeBridge` transport |
 | `aether/chrome_tools.py` | ToolRegistry integration (`chrome` category): `chrome_status`, `chrome_command`, `chrome_approve`, `chrome_automation`, `chrome_run_plan` |
 | `aether/chrome_planner.py` | Multi-step browser task planner: sequential execution, per-step verification (`url_contains`, `title_contains`, `element`, `min_tabs`, `max_tabs`), one bounded recovery retry, approval pauses |
+| `aether/browser_skills/` | Website skills (Phase 4): `github.*`, `aws.*`, `gmail.*`, `calendar.*`, `general.*` plan builders + `browser_skills`/`browser_skill_plan`/`browser_understand` tools. Skill plans are policy-restricted to read/navigate actions — interaction always goes through `chrome_command` |
 | `app/chrome_api.py` | HTTP endpoints + the `/api/chrome/bridge` WebSocket |
 
 ## Action catalogue (Phase 1 + 2)
@@ -136,8 +137,8 @@ WebSocket close codes: `4401` bad/missing token, `4403` auth backend failure,
 ## Testing
 
 ```powershell
-# Python (engine, API, WebSocket, native-host framing/config, tools/planner)
-.\.venv\Scripts\python.exe -m pytest tests/test_chrome_control.py tests/test_chrome_api.py tests/test_native_host.py tests/test_chrome_tools.py -q
+# Python (engine, API, WebSocket, native-host framing/config, tools/planner/skills)
+.\.venv\Scripts\python.exe -m pytest tests/test_chrome_control.py tests/test_chrome_api.py tests/test_native_host.py tests/test_chrome_tools.py tests/test_browser_skills.py -q
 
 # Extension logic (Node 20+, no browser needed)
 node --test "chrome_extension/tests/*.test.mjs"
@@ -162,5 +163,14 @@ run in the main `test` job. The engine↔dispatcher action parity is asserted in
   (`tests/test_chrome_tools.py`), plus the Phase 1/2 hardening fixes
   (`nativeMessaging` permission, background sender-origin validation).
 - **Phase 4:** site skills (GitHub, AWS/DevOps, Gmail/Calendar, job portals).
+- **Phase 4 (done):** website skills — `aether/browser_skills/` with
+  GitHub (repo/Actions/issues/PR/file), AWS console (allowlisted read-only
+  pages: billing, CloudWatch, EC2, S3, EKS, IAM, Cost Explorer), Gmail/
+  Calendar (search + read only; send/modify never built into plans), and
+  general web (open/search/multi-tab compare) plan builders; tools
+  `browser_skills`, `browser_skill_plan`, `browser_understand`
+  (active-tab summary + login-screen detection + skill matching).
+  Safety policy: skill plans may only contain read/navigate actions
+  (`tests/test_browser_skills.py`).
 - **Phase 5:** voice commands, panel timeline polish, settings/history.
 - **Phase 6:** real-Chrome E2E, packaged installers, security-boundary tests.
