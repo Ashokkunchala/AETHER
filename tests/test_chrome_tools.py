@@ -262,14 +262,14 @@ async def test_chrome_approve_unknown_pending_id(registry, engine):
 async def test_chrome_automation_pause_blocks_commands_and_resume_restores(engine):
     from aether.chrome_tools import chrome_automation, chrome_command
 
-    paused = chrome_automation(stop=True)
+    paused = await chrome_automation(stop=True)
     assert paused['success'] is True and paused['stopped'] is True
 
     blocked = await chrome_command('list_tabs', {})
     assert blocked['success'] is False
     assert blocked['code'] == 'STOPPED'
 
-    resumed = chrome_automation(stop=False)
+    resumed = await chrome_automation(stop=False)
     assert resumed['success'] is True and resumed['stopped'] is False
 
     ok = await chrome_command('list_tabs', {})
@@ -279,7 +279,7 @@ async def test_chrome_automation_pause_blocks_commands_and_resume_restores(engin
 async def test_chrome_automation_rejects_non_bool(engine):
     from aether.chrome_tools import chrome_automation
 
-    out = chrome_automation(stop='yes')
+    out = await chrome_automation(stop='yes')
     assert out['success'] is False
     assert out['code'] == 'INVALID_ARGS'
 

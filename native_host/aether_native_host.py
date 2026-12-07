@@ -128,6 +128,9 @@ def write_frame(stream: Any, message: dict[str, Any], lock: threading.Lock | Non
 FORWARD_TO_EXTENSION = frozenset({'execute', 'ui_result', 'ui_response', 'welcome', 'ping', 'error'})
 # Extension -> backend.
 FORWARD_TO_BACKEND = frozenset({'hello', 'result', 'ui_request', 'pong'})
+# Extension liveness heartbeats are answered by the host itself; they never
+# need a backend round trip (the backend does not track extension pings).
+LOCAL_HOST_MESSAGES = frozenset({'ping'})
 
 
 def route_backend_message(message: dict[str, Any]) -> list[dict[str, Any]]:
@@ -258,6 +261,10 @@ async def run(config: BridgeConfig, stdin_stream: Any, stdout_stream: Any) -> in
                 message = read_frame(stdin_stream)
                 if message is None:
                     break
+                if message.get('type') in LOCAL_HOST_MESSAGES:
+                    # Extension heartbeat: answer here, no backend round trip.
+                    loop.call_soon_threadsafe(_put_bounded, to_stdout, {'type': 'pong'})
+                    continue
                 loop.call_soon_threadsafe(_put_bounded, to_ws, message)
         except ProtocolError as exc:
             log.warning('protocol error on stdin: %s', exc)

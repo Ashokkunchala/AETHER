@@ -329,3 +329,16 @@ def test_bridge_drops_malformed_frames_without_disconnecting(client, engine):
         response = websocket.receive_json()
         assert response['id'] == 'ok1'
         assert response['payload']['bridge_connected'] is True
+
+
+def test_bridge_drops_ui_request_with_invalid_id(client, engine):
+    """A non-string id cannot match a pending panel request; drop it loudly
+    instead of answering with id=None (which would orphan the panel promise)."""
+    with client.websocket_connect('/api/chrome/bridge', headers=AUTH) as websocket:
+        websocket.receive_json()  # welcome
+        websocket.send_json({'type': 'ui_request', 'id': 123, 'kind': 'status', 'payload': {}})
+        websocket.send_json({'type': 'ui_request', 'id': 'ok2', 'kind': 'status', 'payload': {}})
+        response = websocket.receive_json()
+        # Only the valid id is answered; the invalid one produced no frame.
+        assert response['id'] == 'ok2'
+        assert response['payload']['bridge_connected'] is True

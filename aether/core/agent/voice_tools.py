@@ -128,6 +128,41 @@ TOOL_DECLARATIONS: list[dict[str, Any]] = [
             "required": ["id"],
         },
     },
+    {
+        "name": "browser_status",
+        "description": "Read-only: status of the AETHER Chrome bridge - whether Chrome is connected, whether browser automation is paused, and how many actions await approval.",
+        "parameters": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "browser_action",
+        "description": (
+            "Control the owner's Google Chrome through the AETHER bridge: open "
+            "a URL, search the web, navigate, read the current page, list or "
+            "switch tabs, scroll, wait for load, or take a screenshot. Voice is "
+            "limited to read/navigation actions; anything that changes the page "
+            "is rejected here (use the chat brain's chrome_command for those - "
+            "they ask for approval)."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "description": (
+                        "One of: create_tab, navigate, get_page_info, list_tabs, "
+                        "get_active_tab, activate_tab, go_back, go_forward, "
+                        "reload, find_elements, scroll, wait_ready, read_tabs, "
+                        "screenshot, ping."
+                    ),
+                },
+                "args": {
+                    "type": "object",
+                    "description": "Action arguments, e.g. {\"url\": \"https://example.com\"} for create_tab/navigate.",
+                },
+            },
+            "required": ["action"],
+        },
+    },
 ]
 
 
@@ -431,6 +466,74 @@ def _screenshot(system, args) -> dict[str, Any]:
     return {"success": False, "error": "Screenshot requires the desktop registry's explicit scope/path privacy preview and fresh user confirmation. Legacy voice capture is disabled."}
 
 
+def _browser_status(system, args) -> dict[str, Any]:
+    """Read-only Chrome bridge status (local engine or backend HTTP)."""
+    from aether.chrome_client import fetch_status_sync
+    from aether.chrome_control import ChromeError
+
+    try:
+        status = fetch_status_sync()
+    except ChromeError as exc:
+        return {"success": False, "error": f"{exc.code}: {exc.message}"}
+    connected = bool(status.get("bridge_connected"))
+    message = (
+        "Chrome bridge connected"
+        if connected
+        else "Chrome bridge is NOT connected - load the AETHER extension and keep Chrome running"
+    )
+    return _ok(
+        {
+            "bridge_connected": connected,
+            "stopped": bool(status.get("stopped")),
+            "pending_approvals": int(status.get("pending_approvals") or 0),
+        },
+        message,
+    )
+
+
+def _browser_action(system, args) -> dict[str, Any]:
+    """Run one read/navigation Chrome action from a voice turn."""
+    from aether.chrome_client import VOICE_ALLOWED_ACTIONS, submit_action_sync
+    from aether.chrome_control import ChromeError
+
+    action = str(args.get("action") or "").strip()
+    if not action:
+        return {"success": False, "error": "action is required"}
+    if action not in VOICE_ALLOWED_ACTIONS:
+        return {
+            "success": False,
+            "error": (
+                f"voice browser actions are limited to read/navigation; {action!r} "
+                "is not allowed from voice. Use the chat's chrome_command for "
+                "click/fill/close - those ask for approval."
+            ),
+        }
+    action_args = args.get("args") or {}
+    if not isinstance(action_args, dict):
+        return {"success": False, "error": "args must be an object"}
+    try:
+        response = submit_action_sync(action, action_args)
+    except ChromeError as exc:
+        return {"success": False, "error": f"{exc.code}: {exc.message}"}
+    if response.get("status") == "approval_required":
+        return _ok(
+            {
+                "needs_approval": True,
+                "pending_id": response.get("pending_id"),
+                "action": response.get("action", action),
+            },
+            "This action needs your approval in the AETHER side panel before it runs.",
+        )
+    return _ok(
+        {
+            "status": response.get("status", "ok"),
+            "action": response.get("action", action),
+            "result": response.get("result"),
+        },
+        f"Browser action {response.get('action', action)} completed",
+    )
+
+
 def _focus_window(system, args) -> dict[str, Any]:
     title = str(args.get("title", "")).strip()
     if not title:
@@ -455,6 +558,8 @@ _HANDLERS: dict[str, Callable[[Any, dict[str, Any]], dict[str, Any]]] = {
     "take_screenshot": _screenshot,
     "focus_window": _focus_window,
     "lock_screen": _lock,
+    "browser_status": _browser_status,
+    "browser_action": _browser_action,
 }
 
 

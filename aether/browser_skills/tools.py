@@ -17,7 +17,7 @@ import logging
 from typing import Any
 
 from aether.browser_skills import SkillError, build_plan, list_skills, match_skill
-from aether.chrome_control import ChromeError, get_engine
+from aether.chrome_control import ChromeError
 
 log = logging.getLogger('aether.browser.skills')
 
@@ -69,9 +69,10 @@ def browser_skill_plan(skill: str | None = None, params: dict[str, Any] | None =
 
 async def browser_understand() -> dict[str, Any]:
     """Read the active tab: bounded structural summary + skill suggestions."""
-    engine = get_engine()
+    from aether.chrome_client import submit_action
+
     try:
-        response = await engine.submit('get_page_info', {})
+        response = await submit_action('get_page_info', {})
     except ChromeError as exc:
         return _err(f'{exc.code}: {exc.message}', exc.code)
 

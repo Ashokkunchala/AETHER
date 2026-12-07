@@ -26,7 +26,12 @@ function loadBackground() {
 
   const nativePort = {
     posted: [],
-    onMessage: { addListener() {} },
+    messageListeners: [],
+    onMessage: {
+      addListener(fn) {
+        nativePort.messageListeners.push(fn);
+      },
+    },
     onDisconnect: { addListener() {} },
     postMessage(msg) {
       this.posted.push(msg);
@@ -34,6 +39,7 @@ function loadBackground() {
   };
 
   const messageListeners = [];
+  let uuidSeq = 0;
   // Fake timers: the worker schedules a 20 s ping and 60 s UI timeouts, which
   // would otherwise keep the node:test process alive after the suite ends.
   let timerSeq = 0;
@@ -54,7 +60,7 @@ function loadBackground() {
   };
   const sandbox = {
     console: { log() {}, warn() {}, error() {} },
-    crypto: { randomUUID: () => `test-uuid-${messageListeners.length}` },
+    crypto: { randomUUID: () => `test-uuid-${++uuidSeq}` },
     setTimeout: fakeSetTimeout,
     clearTimeout: fakeClear,
     setInterval: fakeSetInterval,
@@ -84,6 +90,11 @@ function loadBackground() {
   runInNewContext(source, sandbox, { filename: 'background.js' });
   assert.equal(messageListeners.length, 1, 'background registers one onMessage listener');
   return { dispatchToPanel: messageListeners[0], nativePort, timers };
+}
+
+/** Deliver a host -> background frame (as the native port would). */
+function fromHost(nativePort, msg) {
+  for (const fn of nativePort.messageListeners) fn(msg);
 }
 
 function trustedSender() {
@@ -167,4 +178,92 @@ test('aether_state from an untrusted sender is flagged and leaks nothing', () =>
   assert.equal(captured.untrusted, true);
   assert.equal(captured.connected, false);
   assert.equal(captured.pending_ui, 0);
+});
+
+// ---------------------------------------------------------------------------
+// Side-panel round trip: ui_request -> native host -> ui_response -> panel.
+// The backend answers with 'ui_response'; a mismatch here silently turned
+// every panel command into a 60 s UI_TIMEOUT (approval banner never showed).
+// ---------------------------------------------------------------------------
+
+function requestUi(dispatchToPanel, nativePort) {
+  let captured;
+  const keepOpen = dispatchToPanel(
+    { type: 'aether_ui', kind: 'status', payload: {} },
+    trustedSender(),
+    (r) => {
+      captured = r;
+    },
+  );
+  assert.equal(keepOpen, true);
+  const forwarded = nativePort.posted.find((m) => m.type === 'ui_request');
+  assert.ok(forwarded, 'ui_request must reach the native port');
+  return { forwarded, result: () => captured };
+}
+
+test('ui_response from the backend resolves the pending panel request', async () => {
+  const { dispatchToPanel, nativePort } = loadBackground();
+  const { forwarded, result } = requestUi(dispatchToPanel, nativePort);
+  assert.equal(result(), undefined, 'response is pending until the backend answers');
+
+  fromHost(nativePort, {
+    type: 'ui_response',
+    id: forwarded.id,
+    payload: { status: 'ok', bridge_connected: true, stopped: false },
+  });
+  await new Promise((resolve) => setImmediate(resolve)); // flush microtasks
+
+  assert.deepEqual(result(), { status: 'ok', bridge_connected: true, stopped: false });
+  assert.equal(nativePort.posted.filter((m) => m.type === 'ui_request').length, 1);
+});
+
+test('legacy ui_result frames still resolve the pending panel request', async () => {
+  const { dispatchToPanel, nativePort } = loadBackground();
+  const { forwarded, result } = requestUi(dispatchToPanel, nativePort);
+
+  fromHost(nativePort, { type: 'ui_result', id: forwarded.id, payload: { status: 'ok' } });
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.deepEqual(result(), { status: 'ok' });
+});
+
+test('a ui_response with an unknown id is ignored (no crash, no misroute)', async () => {
+  const { dispatchToPanel, nativePort } = loadBackground();
+  const { result } = requestUi(dispatchToPanel, nativePort);
+
+  fromHost(nativePort, { type: 'ui_response', id: 'ui-someone-else', payload: { status: 'ok' } });
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(result(), undefined, 'our request must stay pending');
+});
+
+test('an error payload from the backend reaches the panel as an error status', async () => {
+  const { dispatchToPanel, nativePort } = loadBackground();
+  const { forwarded, result } = requestUi(dispatchToPanel, nativePort);
+
+  fromHost(nativePort, {
+    type: 'ui_response',
+    id: forwarded.id,
+    payload: { status: 'error', error: { code: 'STOPPED', message: 'paused' } },
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(result().status, 'error');
+  assert.equal(result().error.code, 'STOPPED');
+});
+
+test('host ping is answered with pong (heartbeat survives the native host)', async () => {
+  const { nativePort } = loadBackground();
+  fromHost(nativePort, { type: 'ping' });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.ok(nativePort.posted.some((m) => m.type === 'pong'), 'pong must be posted back');
+});
+
+test('execute frames from the host are dispatched and answered with result', async () => {
+  const { nativePort } = loadBackground();
+  fromHost(nativePort, { type: 'execute', id: 'cmd-1', action: 'list_tabs', args: {} });
+  await new Promise((resolve) => setImmediate(resolve));
+  const response = nativePort.posted.find((m) => m.type === 'result' && m.id === 'cmd-1');
+  assert.ok(response, 'result frame must be posted back');
+  assert.equal(response.ok, true);
 });

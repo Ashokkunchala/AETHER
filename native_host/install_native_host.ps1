@@ -12,7 +12,7 @@
     4. Points HKCU\Software\Google\Chrome\NativeMessagingHosts\com.aether.browser
        at the manifest
 
-  After running this script, load the unpacked extension from chrome\extension\
+  After running this script, load the unpacked extension from chrome_extension\
   (chrome://extensions -> Developer mode -> Load unpacked). The bridge connects
   automatically once both the AETHER backend and Chrome are running.
 

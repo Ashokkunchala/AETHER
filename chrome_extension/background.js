@@ -138,7 +138,10 @@ async function handleHostMessage(msg) {
       post(response);
       break;
     }
-    case 'ui_result': {
+    // The backend replies with 'ui_response'; 'ui_result' is accepted as a
+    // legacy alias so either name resolves the pending panel request.
+    case 'ui_result':
+    case 'ui_response': {
       const entry = pendingUi.get(msg.id);
       if (!entry) return;
       clearTimeout(entry.timer);

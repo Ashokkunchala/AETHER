@@ -146,8 +146,11 @@ async def _serve_ui_request(
     except Exception:
         log.exception('ui request %r failed', kind)
         response = {'status': 'error', 'error': {'code': 'INTERNAL', 'message': 'internal server error'}}
-    if not isinstance(request_id, str):
-        request_id = None
+    if not isinstance(request_id, str) or not request_id:
+        # The extension always sends `ui-<uuid>`; anything else cannot match a
+        # pending panel request, so answer nothing rather than an orphan id.
+        log.warning('dropping ui request %r with invalid id %r', kind, request_id)
+        return
     try:
         await session.send({'type': 'ui_response', 'id': request_id, 'payload': response})
     except Exception:

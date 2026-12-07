@@ -155,6 +155,34 @@ def test_route_extension_drops_unknown():
     assert host.route_extension_message({'type': 'welcome'}) == []
 
 
+def test_extension_ping_is_a_local_host_message():
+    # The host answers heartbeats itself; ping must never need the backend.
+    assert 'ping' in host.LOCAL_HOST_MESSAGES
+    assert host.route_extension_message({'type': 'ping'}) == []
+
+
+async def test_run_answers_ping_locally_and_exits_on_stdin_eof():
+    """Full stdio loop: ping -> pong on stdout, clean exit at EOF, no backend."""
+    stdin = io.BytesIO(host.encode_frame({'type': 'ping'}))
+    stdout = io.BytesIO()
+    config = host.BridgeConfig(
+        ws_url='ws://127.0.0.1:1/api/chrome/bridge',  # nothing listens here
+        token=TOKEN,
+    )
+
+    code = await host.run(config, stdin, stdout)
+
+    assert code == 0
+    stdout.seek(0)
+    frames = []
+    while True:
+        frame = host.read_frame(stdout)
+        if frame is None:
+            break
+        frames.append(frame)
+    assert {'type': 'pong'} in frames, f'expected a local pong, got {frames}'
+
+
 # --------------------------------------------------------------------------
 # Configuration
 # --------------------------------------------------------------------------

@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import concurrent.futures
 import logging
 import os
 import time
@@ -399,6 +400,14 @@ class ChromeBridge:
         self._pending: dict[str, asyncio.Future] = {}
         self.connected_at: float | None = None
         self.last_result_at: float | None = None
+        #: Event loop the session was attached on (the bridge owner's loop).
+        #: Used by ChromeEngine.submit_sync to hop onto it from worker threads.
+        self.owner_loop: asyncio.AbstractEventLoop | None = None
+        #: True once a session has been attached in THIS process. The bridge
+        #: is owned by exactly one process (the backend); a process where this
+        #: flag is set is the backend itself and must never route commands to
+        #: itself over HTTP - it reports BRIDGE_OFFLINE locally instead.
+        self.ever_attached = False
 
     @property
     def connected(self) -> bool:
@@ -414,6 +423,11 @@ class ChromeBridge:
             return False
         self._session = session
         self.connected_at = time.time()
+        self.ever_attached = True
+        try:
+            self.owner_loop = asyncio.get_running_loop()
+        except RuntimeError:
+            pass  # sync attach: keep any previously known owner loop
         log.info('chrome bridge attached')
         return True
 
@@ -422,6 +436,7 @@ class ChromeBridge:
             return
         self._session = None
         self.connected_at = None
+        self.owner_loop = None
         log.info('chrome bridge detached')
         self.fail_all(ChromeError('BRIDGE_OFFLINE', 'Chrome bridge disconnected'))
 
@@ -542,6 +557,49 @@ class ChromeEngine:
         return self.status()
 
     # -- submission --------------------------------------------------------
+
+    def submit_sync(
+        self,
+        action: Any,
+        args: Any,
+        timeout_s: float | None = None,
+    ) -> dict[str, Any]:
+        """Blocking submit for sync callers (voice tools run in worker threads).
+
+        Schedules :meth:`submit` on the bridge owner's event loop and waits
+        for it, so WebSocket sends and futures always stay on the loop that
+        owns them. Raises ChromeError when no owner loop is available.
+        """
+        if not self.bridge.connected:
+            raise ChromeError(
+                'BRIDGE_OFFLINE',
+                'Chrome extension is not connected; load the AETHER extension and keep Chrome running',
+            )
+        loop = self.bridge.owner_loop
+        if loop is None or loop.is_closed():
+            raise ChromeError(
+                'BRIDGE_OFFLINE',
+                'browser bridge event loop is not available in this process',
+            )
+        try:
+            running = asyncio.get_running_loop()
+        except RuntimeError:
+            running = None
+        if running is loop:
+            raise ChromeError(
+                'INVALID_CALL',
+                'submit_sync was called on the engine loop; await submit() instead',
+            )
+        wait_s = (float(timeout_s) if timeout_s is not None else DEFAULT_COMMAND_TIMEOUT_S) + 10.0
+        future = asyncio.run_coroutine_threadsafe(
+            self.submit(action, args if args is not None else {}, timeout_s),
+            loop,
+        )
+        try:
+            return future.result(timeout=wait_s)
+        except concurrent.futures.TimeoutError as exc:
+            future.cancel()
+            raise ChromeError('TIMEOUT', 'synchronous browser command timed out') from exc
 
     async def submit(
         self,

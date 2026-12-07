@@ -22,7 +22,14 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from aether.chrome_control import ACTIONS, ChromeError, action_catalogue, get_engine
+from aether.chrome_client import (
+    decide_action,
+    fetch_approvals,
+    fetch_status,
+    set_automation,
+    submit_action,
+)
+from aether.chrome_control import ACTIONS, ChromeError, action_catalogue
 from aether.chrome_planner import run_browser_plan
 
 log = logging.getLogger('aether.chrome.tools')
@@ -36,12 +43,20 @@ def _err(message: str, code: str | None = None) -> dict[str, Any]:
 
 
 async def chrome_status() -> dict[str, Any]:
-    """Current bridge/engine status, pending approvals and action catalogue."""
-    engine = get_engine()
+    """Current bridge/engine status, pending approvals and action catalogue.
+
+    Talks to the local engine when this process owns the bridge, otherwise to
+    the backend HTTP API (voice/CLI processes).
+    """
+    try:
+        status = await fetch_status()
+        approvals = await fetch_approvals()
+    except ChromeError as exc:
+        return _err(f'{exc.code}: {exc.message}', exc.code)
     return {
         'success': True,
-        'status': engine.status(),
-        'approvals': engine.list_approvals(),
+        'status': status,
+        'approvals': approvals,
         'actions': action_catalogue(),
     }
 
@@ -61,9 +76,8 @@ async def chrome_command(
         )
     if args is not None and not isinstance(args, dict):
         return _err('args must be an object', 'INVALID_ARGS')
-    engine = get_engine()
     try:
-        response = await engine.submit(action, args or {}, timeout_s)
+        response = await submit_action(action, args or {}, timeout_s)
     except ChromeError as exc:
         return _err(f'{exc.code}: {exc.message}', exc.code)
     if response.get('status') == 'approval_required':
@@ -95,9 +109,8 @@ async def chrome_approve(pending_id: str | None = None, approve: bool = True) ->
         return _err('pending_id must be a non-empty string (see chrome_status.approvals)', 'INVALID_ARGS')
     if not isinstance(approve, bool):
         return _err('approve must be a boolean', 'INVALID_ARGS')
-    engine = get_engine()
     try:
-        response = await engine.decide(pending_id, approve)
+        response = await decide_action(pending_id, approve)
     except ChromeError as exc:
         return _err(f'{exc.code}: {exc.message}', exc.code)
     if response.get('status') == 'denied':
@@ -111,15 +124,17 @@ async def chrome_approve(pending_id: str | None = None, approve: bool = True) ->
     }
 
 
-def chrome_automation(stop: bool = True) -> dict[str, Any]:
+async def chrome_automation(stop: bool = True) -> dict[str, Any]:
     """Pause (stop=True) or resume browser automation for this engine."""
     if not isinstance(stop, bool):
         return _err('stop must be a boolean', 'INVALID_ARGS')
-    engine = get_engine()
-    status = engine.set_stopped(stop)
+    try:
+        status = await set_automation(stop)
+    except ChromeError as exc:
+        return _err(f'{exc.code}: {exc.message}', exc.code)
     return {
         'success': True,
-        'stopped': status.get('stopped', stop),
+        'stopped': bool(status.get('stopped', stop)),
         'status': {k: v for k, v in status.items() if k != 'actions'},
         'note': 'browser automation paused' if stop else 'browser automation resumed',
     }
@@ -153,8 +168,12 @@ def _plan_preview(steps: Any = None) -> dict[str, Any]:
 
 def _approval_preview(pending_id: str | None = None, approve: bool = True) -> dict[str, Any]:
     """Confirmation preview for chrome_approve: identify the pending action."""
-    engine = get_engine()
-    approvals = engine.list_approvals()
+    from aether.chrome_client import fetch_approvals_sync
+
+    try:
+        approvals = fetch_approvals_sync()
+    except ChromeError as exc:
+        return {'success': False, 'error': f'{exc.code}: {exc.message}'}
     match = next((a for a in approvals if a.get('pending_id') == pending_id), None)
     if match is None:
         return {
@@ -171,11 +190,43 @@ def _approval_preview(pending_id: str | None = None, approve: bool = True) -> di
     }
 
 
+class _RemoteEngineAdapter:
+    """Duck-typed engine for the planner when Chrome is owned by the backend.
+
+    Presents the small surface ``run_browser_plan`` uses (``submit`` and
+    ``status``) on top of the loopback HTTP API, so multi-step plans work from
+    voice/CLI processes too.
+    """
+
+    async def submit(self, action: str, args: dict[str, Any], timeout_s: float | None = None) -> dict[str, Any]:
+        return await submit_action(action, args, timeout_s)
+
+    def status(self) -> dict[str, Any]:
+        from aether.chrome_client import fetch_status_sync
+
+        try:
+            return fetch_status_sync()
+        except ChromeError as exc:
+            # Surface the outage as a non-stopped status; the first step's
+            # submit will fail with the same explicit code.
+            log.warning('remote status unavailable: %s', exc.code)
+            return {'stopped': False, 'bridge_connected': False, 'offline': exc.code}
+
+
+def _plan_engine():
+    """Local engine when this process owns the bridge, else the HTTP adapter."""
+    from aether.chrome_control import get_engine
+
+    engine = get_engine()
+    if engine.bridge.ever_attached or engine.bridge.connected:
+        return engine
+    return _RemoteEngineAdapter()
+
+
 async def chrome_run_plan(steps: Any = None, max_retries: int = 1) -> dict[str, Any]:
     """Run a multi-step browser plan with per-step verification and recovery."""
-    engine = get_engine()
     try:
-        report = await run_browser_plan(steps, engine=engine, max_retries=max_retries)
+        report = await run_browser_plan(steps, engine=_plan_engine(), max_retries=max_retries)
     except Exception as exc:  # noqa: BLE001 - planner failures must surface honestly
         log.exception('chrome_run_plan crashed')
         return _err(f'plan execution failed: {exc}', 'EXECUTION_FAILED')
