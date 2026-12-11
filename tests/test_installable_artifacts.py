@@ -39,3 +39,23 @@ def test_binary_guide_is_honest_about_setup_vs_standalone():
     assert 'do not bypass unexplained' in guide
     assert 'not an offline installer' in guide and '14 days' in guide
     assert 'same successful run' in guide
+
+
+def test_stop_script_targets_only_aether_own_processes():
+    ps1 = (ROOT / 'scripts/stop-aether.ps1').read_text()
+    bat = (ROOT / 'STOP-AETHER.bat').read_text()
+    assert 'SupportsShouldProcess' in ps1 and '-RemoveAutoStart' in ps1
+    assert 'AETHER Personal AI' in ps1 and 'app\\.main_enhanced' in ps1 and 'aether_cli' in ps1
+    # Identity is always a full path: this install's own interpreter, or its own start script.
+    assert '.venv\\Scripts\\python.exe' in ps1 and '.venv\\Scripts\\pythonw.exe' in ps1
+    assert 'start-aether-terminal.ps1' in ps1 and 'start-aether-session.ps1' in ps1
+    assert '[System.StringComparison]::OrdinalIgnoreCase' in ps1
+    # Never an image-name kill and never a process-tree kill: both reach unrelated programs.
+    for forbidden in ('taskkill', '/IM ', 'Stop-Process -Name', '/T '):
+        assert forbidden not in ps1
+    # A process that cannot be proven to be AETHER's is printed and left running.
+    assert 'left running' in ps1 and 'Not stopped' in ps1
+    # Stops processes only. It must not delete install files.
+    assert 'Remove-Item -Recurse' not in ps1
+    assert 'stop-aether.ps1' in bat and '-RemoveAutoStart' in bat
+    assert 'EnableDelayedExpansion' in bat
