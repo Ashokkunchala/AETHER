@@ -44,8 +44,9 @@ from fastapi import APIRouter, Query, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, ConfigDict, Field, RootModel, StrictBool, ValidationError
 from starlette.websockets import WebSocketState
 
-from app.core.ws_sessions import SessionIdentity, TicketStore
+from aether.calendar_proposal import chat_actor
 from aether.core.brain import AETHERBrain
+from app.core.ws_sessions import SessionIdentity, TicketStore
 
 logger = logging.getLogger("aether.ws")
 
@@ -198,9 +199,13 @@ async def websocket_chat(websocket: WebSocket, ticket: str = Query(default="")):
         nonlocal turn_task, turn_cancel
         turn_cancel = asyncio.Event()
         turn_context = local_turn.set(turn_cancel)
+        # The turn's own device credential, so a proposal tool can bind an
+        # approval to this conversation. Unset again when the turn ends.
+        actor_context = chat_actor.set(identity)
         if not identity.is_active():
             await websocket.close(code=4401, reason="session revoked")
             turn_task = None
+            chat_actor.reset(actor_context)
             local_turn.reset(turn_context)
             return
         try:
@@ -221,6 +226,7 @@ async def websocket_chat(websocket: WebSocket, ticket: str = Query(default="")):
             logger.exception("WS turn failed")
             await _emit(websocket, {"type": "error", "error": str(exc)})
         finally:
+            chat_actor.reset(actor_context)
             local_turn.reset(turn_context)
             turn_task = None
 

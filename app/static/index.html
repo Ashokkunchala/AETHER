@@ -68,7 +68,7 @@ nav.tabs a:first-child,nav.tabs a:hover{background:linear-gradient(#0c4a8f,#093a
 .tasks{padding:0;list-style:none;margin:8px 0}.tasks li{display:flex;align-items:flex-start;gap:8px;border-top:1px solid #1c4f8644;padding:7px 0;overflow-wrap:anywhere;font-size:.86rem}.tasks li span{flex:1}.tasks li button{padding:1px 8px;color:var(--muted)}
 .task-row{display:flex;gap:8px;margin-top:8px}.task-row input{min-width:0;flex:1}
 .field{display:flex;flex-direction:column;gap:5px;margin:10px 0}.check{display:flex;align-items:flex-start;gap:9px;font-size:.84rem;color:var(--muted)}.check input{width:auto;margin-top:4px}.button-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
-.needs{min-height:44px;font-size:.84rem;color:var(--muted)}.needs:empty:before{content:"Nothing is waiting for your approval.";}
+.needs{min-height:44px;font-size:.84rem;color:var(--muted)}.approval-card{border:1px solid var(--warn);border-radius:8px;padding:8px;margin:6px 0}.approval-card p{margin:2px 0}.needs:empty:before{content:"Nothing is waiting for your approval.";}
 [role=alertdialog]{border:1px solid var(--warn);background:#2a2008aa;border-radius:6px;padding:10px;color:var(--text);margin:0}[role=alertdialog] button{margin:8px 8px 0 0}[role=alertdialog] .cd{font-size:.74rem;color:var(--warn);display:block;margin-top:4px}
 @media(max-width:860px){[role=alertdialog]{position:fixed;left:8px;right:8px;bottom:8px;z-index:60;background:#241c06f2;box-shadow:0 -6px 30px #000c,0 0 0 1px var(--warn)}body.has-approval{padding-bottom:190px}}
 .devops{display:grid;grid-template-columns:1fr 1fr;gap:8px}.devops button{text-align:left;font-size:.78rem;padding:8px}
@@ -205,7 +205,52 @@ $("agentCompleteUrl").addEventListener("click",async()=>{const request=pendingAg
 function renderTasks(){const ul=$("tasks");ul.innerHTML="";tasks.forEach((t,i)=>{const li=document.createElement("li"),cb=document.createElement("input");cb.type="checkbox";cb.checked=t.done;cb.setAttribute("aria-label","Mark task complete");cb.addEventListener("change",()=>{tasks[i].done=cb.checked;persistTasks();renderTasks();});const label=document.createElement("span");label.textContent=t.text;if(t.done)label.style.textDecoration="line-through";const del=document.createElement("button");del.type="button";del.textContent="×";del.setAttribute("aria-label","Delete task");del.addEventListener("click",()=>{tasks.splice(i,1);persistTasks();renderTasks();});li.append(cb,label,del);ul.append(li);});}
 function persistTasks(){try{localStorage.setItem(TASKS_KEY,JSON.stringify(tasks));}catch(e){setStatus("Could not save tasks in this browser.",true);}}$("taskForm").addEventListener("submit",e=>{e.preventDefault();const text=$("taskInput").value.trim();if(!text)return;tasks.push({text,done:false});persistTasks();renderTasks();$("taskInput").value="";});$("clearTasks").addEventListener("click",()=>{tasks=tasks.filter(t=>!t.done);persistTasks();renderTasks();});
 async function checkBackend(){try{const r=await fetch("/health");if(!r.ok)throw new Error();$("connection").textContent="Backend connected";$("connection").style.color="var(--good)";}catch(e){$("connection").textContent="Backend unavailable";setStatus("Start the FastAPI server and refresh this page.",true);}}
-loadSettings();renderHistory();try{tasks=JSON.parse(localStorage.getItem(TASKS_KEY)||"[]");}catch(e){tasks=[];}renderTasks();setVoiceState("","AETHER is ready","Start Live Voice for streaming audio or use Dictate for one-utterance input.");checkBackend();
+// Refresh on load and periodically, so a proposal the assistant just made appears without a reload.
+async function renderApprovals(){
+  const slot=$("approvalSlot");
+  if(!slot)return;
+  if(!deviceToken){slot.textContent="Enter your device token and save settings to review pending approvals.";return;}
+  let items=[];
+  try{const data=await apiRequest("/api/integrations/approvals");items=(data.items||[]).filter(item=>item.provider==="google_calendar"&&item.action==="create");}
+  catch(err){slot.textContent="Could not load approvals: "+err.message;return;}
+  slot.textContent="";
+  if(!items.length)return;
+  for(const item of items){
+    const payload=item.payload||{};
+    const card=document.createElement("div");
+    card.className="approval-card";
+    const head=document.createElement("p");
+    head.className="tiny";
+    head.textContent="Calendar event waiting for you. Nothing is created until you approve this exact event. Expires "+String(item.expires_at||"");
+    card.appendChild(head);
+    // Same field order the tool received, so a wrong time is visible.
+    const rows=[["Title",payload.title],["Start",payload.start],["End",payload.end],["Location",payload.location||"(none)"],["Description",payload.description||"(none)"],["Calendar","primary"]];
+    for(const row of rows){
+      const line=document.createElement("p");
+      line.className="tiny";
+      const label=document.createElement("strong");
+      label.textContent=row[0]+": ";
+      line.appendChild(label);
+      line.appendChild(document.createTextNode(String(row[1]===undefined||row[1]===null?"(none)":row[1])));
+      card.appendChild(line);
+    }
+    const actions=document.createElement("div");
+    actions.className="button-row";
+    const approve=document.createElement("button");
+    approve.type="button";
+    approve.textContent="Approve and create";
+    const reject=document.createElement("button");
+    reject.type="button";
+    reject.textContent="Reject";
+    approve.addEventListener("click",async()=>{approve.disabled=true;reject.disabled=true;try{await apiRequest("/api/integrations/approvals/"+item.id+"/approve",{method:"POST"});setStatus("Approved. The event was created in Google Calendar.");}catch(err){setStatus("Approval failed: "+err.message,true);}renderApprovals();});
+    reject.addEventListener("click",async()=>{approve.disabled=true;reject.disabled=true;try{await apiRequest("/api/integrations/approvals/"+item.id+"/reject",{method:"POST"});setStatus("Rejected. Nothing was created.");}catch(err){setStatus("Reject failed: "+err.message,true);}renderApprovals();});
+    actions.appendChild(approve);
+    actions.appendChild(reject);
+    card.appendChild(actions);
+    slot.appendChild(card);
+  }
+}
+loadSettings();renderHistory();renderApprovals();setInterval(()=>{if(!document.hidden)renderApprovals();},20000);try{tasks=JSON.parse(localStorage.getItem(TASKS_KEY)||"[]");}catch(e){tasks=[];}renderTasks();setVoiceState("","AETHER is ready","Start Live Voice for streaming audio or use Dictate for one-utterance input.");checkBackend();
 })();
 </script>
 <script src="/static/live_voice.js" defer></script>
