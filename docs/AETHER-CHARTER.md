@@ -33,10 +33,14 @@ own Windows laptop and phone. A green build is not device acceptance.
    (`aether/control/shell.py`); files can be created and edited; git and devops
    helpers exist. There is no single edit-run-tests-iterate tool yet.
 5. Tool integrations - split.
-   - Google Calendar and Gmail: real OAuth adapters in `app/integrations.py`
-     (calendar reads, approved create/update/delete, Gmail search/detail/send),
-     reachable through the authenticated HTTP API and the app UI. They are not
-     yet exposed as assistant tools, so they cannot be used from chat or voice.
+   - Google Calendar: real OAuth adapters in `app/integrations.py`, and now
+     reachable from chat and voice. `calendar_upcoming` reads the primary
+     calendar; `calendar_propose_event` proposes one exact event and writes
+     nothing. The event is created only when he approves that exact card with
+     his own device credential, inside the five-minute window, through the same
+     approval queue the Life Manager uses.
+   - Gmail: real OAuth adapters (search/detail/send) reachable through the
+     authenticated HTTP API and the app UI, not yet exposed as assistant tools.
    - YouTube: search, visible playback and public-caption summaries work with no
      API key, by reading the public results page. There is no YouTube Data API
      client, so channel and playlist data are out of reach and the page reader
