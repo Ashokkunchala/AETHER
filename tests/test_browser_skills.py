@@ -24,7 +24,12 @@ GITHUB_SKILLS = {
     'github.inspect_pull_request',
     'github.read_file',
 }
-GOOGLE_SKILLS = {'gmail.open_inbox', 'gmail.search', 'calendar.open', 'calendar.search_events'}
+GOOGLE_SKILLS = {
+    'gmail.open_inbox', 'gmail.search', 'calendar.open', 'calendar.search_events',
+    'drive.open', 'drive.search', 'docs.open', 'sheets.open', 'slides.open',
+    'forms.open', 'contacts.open', 'keep.open', 'photos.open', 'meet.open',
+    'youtube.open', 'youtube.search',
+}
 AWS_SKILLS = {'aws.open_service', 'aws.inspect_billing', 'aws.inspect_cloudwatch_alarms'}
 GENERAL_SKILLS = {'general.open_url', 'general.search_web', 'general.open_urls', 'general.compare_tabs'}
 
@@ -135,6 +140,18 @@ def test_all_skill_plans_are_valid_and_read_only():
         'gmail.search': {'query': 'from:aws'},
         'calendar.open': {'view': 'agenda'},
         'calendar.search_events': {'query': 'sprint planning'},
+        'drive.open': {'read_tabs': True},
+        'drive.search': {'query': 'resume pdf'},
+        'docs.open': {'document_id': '1AbCdEfGhIjKlMnOpQrStUvWxYz'},
+        'sheets.open': {'spreadsheet_id': '1AbCdEfGhIjKlMnOpQrStUvWxYz'},
+        'slides.open': {'presentation_id': '1AbCdEfGhIjKlMnOpQrStUvWxYz'},
+        'forms.open': {'form_id': '1AbCdEfGhIjKlMnOpQrStUvWxYz'},
+        'contacts.open': {'read_tabs': True},
+        'keep.open': {},
+        'photos.open': {},
+        'meet.open': {},
+        'youtube.open': {},
+        'youtube.search': {'query': 'kubernetes crashloopbackoff'},
     }
     assert set(sample_params) == set(SKILLS), 'every skill needs a sample-params entry'
     for name, params in sample_params.items():
@@ -297,3 +314,52 @@ def test_build_registry_includes_skill_tools():
     for name in ('browser_skills', 'browser_skill_plan', 'browser_understand'):
         assert name in reg.tools
         assert reg.tools[name].category == 'chrome'
+
+
+def test_google_product_skills_open_the_right_pages():
+    cases = {
+        'drive.open': ({}, 'https://drive.google.com/drive/u/0/my-drive'),
+        'drive.search': ({'query': 'resume pdf'}, 'https://drive.google.com/drive/u/0/search?q=resume%20pdf'),
+        'docs.open': ({'document_id': '1AbCdEfGhIjKlMnOpQrStUvWxYz'},
+                      'https://docs.google.com/document/d/1AbCdEfGhIjKlMnOpQrStUvWxYz/edit'),
+        'sheets.open': ({'spreadsheet_id': '1AbCdEfGhIjKlMnOpQrStUvWxYz'},
+                        'https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz/edit'),
+        'slides.open': ({'presentation_id': '1AbCdEfGhIjKlMnOpQrStUvWxYz'},
+                        'https://docs.google.com/presentation/d/1AbCdEfGhIjKlMnOpQrStUvWxYz/edit'),
+        'forms.open': ({'form_id': '1AbCdEfGhIjKlMnOpQrStUvWxYz'},
+                       'https://docs.google.com/forms/d/1AbCdEfGhIjKlMnOpQrStUvWxYz/edit'),
+        'contacts.open': ({}, 'https://contacts.google.com/'),
+        'keep.open': ({}, 'https://keep.google.com/'),
+        'photos.open': ({}, 'https://photos.google.com/'),
+        'meet.open': ({}, 'https://meet.google.com/'),
+        'youtube.open': ({}, 'https://www.youtube.com/'),
+        'youtube.search': ({'query': 'kubernetes crashloopbackoff'},
+                           'https://www.youtube.com/results?search_query=kubernetes%20crashloopbackoff'),
+    }
+    for name, (params, expected) in cases.items():
+        steps = build_plan(name, params)
+        assert steps[0]['action'] == 'create_tab'
+        assert steps[0]['args']['url'] == expected, name
+        assert_valid_read_only_plan(steps)
+
+
+def test_a_google_file_id_is_never_a_path():
+    for skill, key in (
+        ('docs.open', 'document_id'),
+        ('sheets.open', 'spreadsheet_id'),
+        ('slides.open', 'presentation_id'),
+        ('forms.open', 'form_id'),
+    ):
+        for bad in ('../../etc/passwd', 'abc/def/ghi', 'has spaces here', 'short', 'x' * 201):
+            with pytest.raises(SkillError):
+                build_plan(skill, {key: bad})
+
+
+def test_google_product_urls_match_their_skills():
+    assert 'drive.search' in match_skill('https://drive.google.com/drive/u/0/search?q=resume')
+    assert 'docs.open' in match_skill('https://docs.google.com/document/d/abc123/edit')
+    assert 'sheets.open' in match_skill('https://docs.google.com/spreadsheets/d/abc123/edit')
+    assert 'slides.open' in match_skill('https://docs.google.com/presentation/d/abc123/edit')
+    assert 'youtube.search' in match_skill('https://www.youtube.com/results?search_query=k8s')
+    assert 'contacts.open' in match_skill('https://contacts.google.com/')
+    assert 'meet.open' in match_skill('https://meet.google.com/abc-defg-hij')

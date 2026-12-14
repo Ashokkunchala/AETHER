@@ -295,6 +295,8 @@ def build_registry(force: bool = False) -> ToolRegistry:
     register_calendar_tools(registry)
     from aether.calendar_proposal import register_calendar_proposal
     register_calendar_proposal(registry)
+    from aether.google_tools import register_google_tools
+    register_google_tools(registry)
     from aether.job_tracker import register_job_tracker
     register_job_tracker(registry)
     from aether.interview_practice import register_interview_practice

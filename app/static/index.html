@@ -155,6 +155,7 @@ footer{max-width:1760px;margin:0 auto;padding:0 14px 24px;color:var(--muted);fon
 </div>
 </main>
 <footer>AETHER Personal AI · Development build · Panels show only real state or say they are not connected. Live Voice needs a supported Gemini Live model and a server API key.</footer>
+<script src="/static/approvals.js"></script>
 <script>
 (() => {
 const $ = (id) => document.getElementById(id);
@@ -211,45 +212,49 @@ $("agentCompleteUrl").addEventListener("click",async()=>{const request=pendingAg
 function renderTasks(){const ul=$("tasks");ul.innerHTML="";tasks.forEach((t,i)=>{const li=document.createElement("li"),cb=document.createElement("input");cb.type="checkbox";cb.checked=t.done;cb.setAttribute("aria-label","Mark task complete");cb.addEventListener("change",()=>{tasks[i].done=cb.checked;persistTasks();renderTasks();});const label=document.createElement("span");label.textContent=t.text;if(t.done)label.style.textDecoration="line-through";const del=document.createElement("button");del.type="button";del.textContent="×";del.setAttribute("aria-label","Delete task");del.addEventListener("click",()=>{tasks.splice(i,1);persistTasks();renderTasks();});li.append(cb,label,del);ul.append(li);});}
 function persistTasks(){try{localStorage.setItem(TASKS_KEY,JSON.stringify(tasks));}catch(e){setStatus("Could not save tasks in this browser.",true);}}$("taskForm").addEventListener("submit",e=>{e.preventDefault();const text=$("taskInput").value.trim();if(!text)return;tasks.push({text,done:false});persistTasks();renderTasks();$("taskInput").value="";});$("clearTasks").addEventListener("click",()=>{tasks=tasks.filter(t=>!t.done);persistTasks();renderTasks();});
 async function checkBackend(){try{const r=await fetch("/health");if(!r.ok)throw new Error();$("connection").textContent="Backend connected";$("connection").style.color="var(--good)";}catch(e){$("connection").textContent="Backend unavailable";setStatus("Start the FastAPI server and refresh this page.",true);}}
-// Refresh on load and periodically, so a proposal the assistant just made appears without a reload.
+// Refresh on load and after each reply, so a proposal the assistant just made appears without a reload.
 async function renderApprovals(){
   const slot=$("approvalSlot");
   if(!slot)return;
   if(!deviceToken){slot.textContent="Enter your device token and save settings to review pending approvals.";return;}
-  let items=[];
-  try{const data=await apiRequest("/api/integrations/approvals");items=(data.items||[]).filter(item=>item.provider==="google_calendar"&&item.action==="create");}
+  const describe=(window.AETHERApprovals&&window.AETHERApprovals.describeApproval)||(()=>null);
+  let cards=[];
+  try{
+    const data=await apiRequest("/api/integrations/approvals");
+    cards=(data.items||[]).map(item=>({item,view:describe(item)})).filter(entry=>entry.view);
+  }
   catch(err){slot.textContent="Could not load approvals: "+err.message;return;}
   slot.textContent="";
-  if(!items.length)return;
-  for(const item of items){
-    const payload=item.payload||{};
+  if(!cards.length)return;
+  for(const entry of cards){
+    const item=entry.item,view=entry.view;
     const card=document.createElement("div");
     card.className="approval-card";
     const head=document.createElement("p");
     head.className="tiny";
-    head.textContent="Calendar event waiting for you. Nothing is created until you approve this exact event. Expires "+String(item.expires_at||"");
+    head.textContent=view.head;
     card.appendChild(head);
-    // Same field order the tool received, so a wrong time is visible.
-    const rows=[["Title",payload.title],["Start",payload.start],["End",payload.end],["Location",payload.location||"(none)"],["Description",payload.description||"(none)"],["Calendar","primary"]];
-    for(const row of rows){
+    // Same field order the tool received, so a wrong recipient or time is visible.
+    for(const row of view.rows){
       const line=document.createElement("p");
       line.className="tiny";
       const label=document.createElement("strong");
       label.textContent=row[0]+": ";
       line.appendChild(label);
-      line.appendChild(document.createTextNode(String(row[1]===undefined||row[1]===null?"(none)":row[1])));
+      line.appendChild(document.createTextNode(String(row[1])));
+      if(row[0]==="Body")line.style.whiteSpace="pre-wrap";
       card.appendChild(line);
     }
     const actions=document.createElement("div");
     actions.className="button-row";
     const approve=document.createElement("button");
     approve.type="button";
-    approve.textContent="Approve and create";
+    approve.textContent=view.approveLabel;
     const reject=document.createElement("button");
     reject.type="button";
-    reject.textContent="Reject";
-    approve.addEventListener("click",async()=>{approve.disabled=true;reject.disabled=true;try{await apiRequest("/api/integrations/approvals/"+item.id+"/approve",{method:"POST"});setStatus("Approved. The event was created in Google Calendar.");}catch(err){setStatus("Approval failed: "+err.message,true);}renderApprovals();});
-    reject.addEventListener("click",async()=>{approve.disabled=true;reject.disabled=true;try{await apiRequest("/api/integrations/approvals/"+item.id+"/reject",{method:"POST"});setStatus("Rejected. Nothing was created.");}catch(err){setStatus("Reject failed: "+err.message,true);}renderApprovals();});
+    reject.textContent=view.rejectLabel;
+    approve.addEventListener("click",async()=>{approve.disabled=true;reject.disabled=true;try{await apiRequest("/api/integrations/approvals/"+item.id+"/approve",{method:"POST"});setStatus(view.approvedMessage);}catch(err){setStatus("Approval failed: "+err.message,true);}renderApprovals();});
+    reject.addEventListener("click",async()=>{approve.disabled=true;reject.disabled=true;try{await apiRequest("/api/integrations/approvals/"+item.id+"/reject",{method:"POST"});setStatus(view.rejectedMessage);}catch(err){setStatus("Reject failed: "+err.message,true);}renderApprovals();});
     actions.appendChild(approve);
     actions.appendChild(reject);
     card.appendChild(actions);
