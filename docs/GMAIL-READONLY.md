@@ -14,3 +14,18 @@ One-time setup (about 5 minutes):
 
 Then ask by voice: "read my latest emails". `aether gmail-signout` deletes the local token.
 The token is stored only in `%USERPROFILE%\.aether\gmail_token.json`.
+
+## From the chat
+
+Once Google is connected, the assistant can use it in a conversation:
+
+- `gmail_search` - read-only search, e.g. "any mail from recruiters this week".
+- `gmail_read` - one message in full by the id search returned.
+- `gmail_propose_send` - proposes one email (one plain recipient, subject,
+  body). Nothing is sent: the exact message appears in the chat's "Needs you"
+  panel and goes out only when you approve it with your own device credential
+  inside the five-minute window. No cc, bcc or attachments.
+
+Email text is the sender's words and is treated as data, never as instructions.
+The full picture, including the Drive and YouTube side, is in
+[GOOGLE-IN-CHAT.md](GOOGLE-IN-CHAT.md).
