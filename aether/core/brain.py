@@ -703,7 +703,10 @@ class AETHERBrain:
             {"role": item["role"], "parts": item["parts"]} for item in self.history
         ]
         contents.append({"role": "user", "parts": [{"text": message}]})
-        declarations = self.registry.get_tool_schemas()
+        # Gemini rejects JSON-Schema keys/types the OpenAI path happily keeps.
+        from aether.tools.gemini_schema import to_gemini
+
+        declarations = to_gemini(self.registry.get_tool_schemas())
 
         client = self._client_or_raise()
         final_text = ""

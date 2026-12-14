@@ -114,6 +114,25 @@ def test_ws_rejects_missing_ticket(fake_live):
             pass
 
 
+def test_ws_rejects_unsupported_language(fake_live):
+    """Telugu and English only: any other language closes with 4400."""
+    client, _ = fake_live
+    with pytest.raises(Exception):
+        with client.websocket_connect(
+            f"/api/live-voice?ticket={lv._issue_live_ticket()}&language=fr"
+        ):
+            pass
+
+
+@pytest.mark.parametrize("language", ["auto", "en", "te"])
+def test_ws_accepts_supported_languages(fake_live, language):
+    client, _ = fake_live
+    with client.websocket_connect(
+        f"/api/live-voice?ticket={lv._issue_live_ticket()}&language={language}"
+    ) as ws:
+        assert ws.receive_json()["type"] == "ready"
+
+
 def test_ws_happy_path_forwards_audio_text_and_events(fake_live):
     client, sent = fake_live
     with _connect(client) as ws:
@@ -353,7 +372,7 @@ def test_client_approval_prompt_is_pinned_on_narrow_screens_and_counts_down():
 def test_client_reconnects_only_after_unclean_drops_and_never_leaves_mic_on():
     from pathlib import Path
     js = (Path(lv.__file__).parent / "static" / "live_voice.js").read_text(encoding="utf-8")
-    assert "!userStopped&&!event.wasClean&&![4401,4403,1013].includes(event.code)" in js
+    assert "!userStopped&&!event.wasClean&&![4400,4401,4403,1013].includes(event.code)" in js
     assert "attempt>4" in js and "1000*2**(attempt-1)" in js
     assert "const abandoned=()=>userStopped||!socket||socket.readyState!==WebSocket.OPEN" in js
     assert "does not remember what was said before the drop" in js
@@ -361,7 +380,7 @@ def test_client_reconnects_only_after_unclean_drops_and_never_leaves_mic_on():
 
 @pytest.mark.parametrize(('mode', 'language', 'expected'), [
     ('calm', 'te', 'Mode: CALM'), ('funny', 'en', 'Mode: FUNNY'),
-    ('unknown-untrusted-mode', 'unknown', 'Mode: ASSISTANT'),
+    ('unknown-untrusted-mode', 'auto', 'Mode: ASSISTANT'),
 ])
 def test_live_style_language_are_bounded_and_do_not_change_tools(fake_live, monkeypatch, mode, language, expected):
     client, sent = fake_live

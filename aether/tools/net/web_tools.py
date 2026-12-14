@@ -35,6 +35,10 @@ CONNECT_TIMEOUT = 10.0
 MAX_PAGE_BYTES = 1_000_000
 MAX_RESULTS_LIMIT = 10
 MAX_TEXT_CHARS = 20_000
+# English first: almost every fetchable page is English, while Telugu sites are
+# still served. Preferring te-IN here would make every search/page read
+# Telugu-first for all content. AETHER itself only ever speaks English/Telugu.
+ACCEPT_LANGUAGE = "en-IN,en;q=0.9,te-IN;q=0.8"
 
 
 def _err(message: str) -> dict[str, Any]:
@@ -87,7 +91,7 @@ def _fetch(url: str, max_bytes: int = MAX_PAGE_BYTES) -> tuple[bytes, str]:
         "User-Agent": USER_AGENT,
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         "Accept-Encoding": "gzip",
-        "Accept-Language": "en-US,en;q=0.9",
+        "Accept-Language": ACCEPT_LANGUAGE,
     })
     opener = urllib.request.build_opener(_GuardedRedirectHandler)
     with opener.open(request, timeout=CONNECT_TIMEOUT) as response:  # noqa: S310 (URL validated)

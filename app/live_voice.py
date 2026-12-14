@@ -33,6 +33,7 @@ import os
 import secrets
 import threading
 import time
+from typing import Any
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
@@ -43,7 +44,14 @@ from starlette.websockets import WebSocketState
 from app import live_tools
 from app.config import get_settings
 from app.personal_data import require_device_token
-from app.personality import SYSTEM_INSTRUCTIONS, language_instruction, mode_instruction
+from app.personality import (
+    SYSTEM_INSTRUCTIONS,
+    UnsupportedLanguageError,
+    language_instruction,
+    mode_instruction,
+    normalize_language,
+    speech_language_code,
+)
 
 logger = logging.getLogger("aether.live_voice")
 router = APIRouter()
@@ -188,6 +196,70 @@ async def _send(websocket: WebSocket, payload: dict) -> bool:
         return False
 
 
+class _EnteredLiveSession:
+    """An async context manager that is already entered.
+
+    ``client.aio.live.connect()`` returns an async context manager whose
+    ``__aenter__`` performs the handshake. Opening it eagerly is what lets
+    :func:`_open_live_session` fall back to a different config when the first
+    one is rejected, without restructuring the caller's ``async with``.
+    """
+
+    def __init__(self, cm: Any, session: Any) -> None:
+        self._cm = cm
+        self._session = session
+
+    async def __aenter__(self) -> Any:
+        return self._session
+
+    async def __aexit__(self, *exc_info: Any) -> Any:
+        return await self._cm.__aexit__(*exc_info)
+
+
+def _speech_config(voice: str, language: str) -> dict[str, Any]:
+    """Voice plus the ISO 639-1 synthesis language for the supported languages.
+
+    ``language_code`` is omitted for ``auto`` so the model keeps following the
+    conversation instead of being pinned to one language.
+    """
+    speech: dict[str, Any] = {"voice_config": {"prebuilt_voice_config": {"voice_name": voice}}}
+    code = speech_language_code(language)
+    if code:
+        speech["language_code"] = code
+    return speech
+
+
+async def _open_live_session(client: Any, model: str, config: dict[str, Any]) -> _EnteredLiveSession:
+    """Open a Gemini Live session, degrading to a config the API accepts.
+
+    ``speech_config.language_code`` cues Gemini to synthesise Telugu or English
+    speech, but not every Live voice accepts every language code. When the
+    handshake refuses it we retry without the field rather than fail the
+    session, so an unsupported hint can never take live voice offline.
+    """
+    attempts: list[dict[str, Any]] = [config]
+    speech = config.get("speech_config") or {}
+    if speech.get("language_code"):
+        degraded_speech = {key: value for key, value in speech.items() if key != "language_code"}
+        attempts.append({**config, "speech_config": degraded_speech})
+
+    last_error: Exception | None = None
+    for attempt in attempts:
+        cm = client.aio.live.connect(model=model, config=attempt)
+        try:
+            session = await cm.__aenter__()
+        except Exception as exc:  # noqa: BLE001 - provider handshake errors vary
+            last_error = exc
+            logger.warning("Gemini Live connect attempt failed: %s", exc)
+            continue
+        if attempt is not config:
+            logger.info("Gemini Live rejected speech language_code; session opened without it.")
+        return _EnteredLiveSession(cm, session)
+    if last_error is None:
+        raise RuntimeError("Gemini Live session could not be opened.")
+    raise last_error
+
+
 @router.websocket("/api/live-voice")
 async def live_voice(websocket: WebSocket):
     """Create one authenticated, bidirectional voice session per WebSocket."""
@@ -204,6 +276,13 @@ async def live_voice(websocket: WebSocket):
     ticket = websocket.query_params.get("ticket", "")
     if not ticket or not _consume_live_ticket(ticket):
         await websocket.close(code=4401, reason="invalid or expired session ticket")
+        return
+
+    # Telugu and English only: reject any other language before the session opens.
+    try:
+        language = normalize_language(websocket.query_params.get("language"))
+    except UnsupportedLanguageError:
+        await websocket.close(code=4400, reason="unsupported language; use auto, en or te")
         return
 
     if not settings.gemini_api_key or settings.gemini_api_key.startswith("replace_"):
@@ -255,18 +334,18 @@ async def live_voice(websocket: WebSocket):
         client = genai.Client(api_key=settings.gemini_api_key)
         config = {
             "response_modalities": ["AUDIO"],
-            "system_instruction": SYSTEM_INSTRUCTIONS + "\n" + mode_instruction(websocket.query_params.get("mode", "assistant")[:40]) + "\n" + language_instruction(websocket.query_params.get("language", "auto")[:8]) + (
+            "system_instruction": SYSTEM_INSTRUCTIONS + "\n" + mode_instruction(websocket.query_params.get("mode", "assistant")[:40]) + "\n" + language_instruction(language) + (
                 "\nSpeak naturally and concisely as AETHER, a personal assistant. "
                 "Do not claim an action was performed unless the connected tool reports success. "
                 "For consequential actions, ask for explicit confirmation."
                 + live_tools.VOICE_TOOL_INSTRUCTION
             ),
             "tools": [{"function_declarations": live_tools.ALL_DECLARATIONS}],
-            "speech_config": {"voice_config": {"prebuilt_voice_config": {"voice_name": settings.gemini_live_voice}}},
+            "speech_config": _speech_config(settings.gemini_live_voice, language),
             "input_audio_transcription": {},
             "output_audio_transcription": {},
         }
-        async with client.aio.live.connect(model=settings.gemini_live_model, config=config) as session:
+        async with await _open_live_session(client, settings.gemini_live_model, config) as session:
             await _send(websocket, {
                 "type": "ready",
                 "model": settings.gemini_live_model,

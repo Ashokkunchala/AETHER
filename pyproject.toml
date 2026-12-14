@@ -94,7 +94,10 @@ asyncio_mode = "auto"
 # Pin the current fixture-loop behavior explicitly; pytest-asyncio >=1.4 warns
 # that the unset default will change to "function" scope in a future release.
 asyncio_default_fixture_loop_scope = "fixture-scope"
-addopts = "-v --cov=app --cov-report=term-missing --basetemp=.pytest-tmp"
+# Basetemp: conftest.py gives each session its own directory under .pytest-tmp/.
+# A shared --basetemp here would be rm_rf'd at every session start, so two
+# concurrent pytest runs would delete each other's live tmp_path trees.
+addopts = "-v --cov=app --cov-report=term-missing"
 
 [tool.setuptools]
 py-modules = ["aether_cli", "aether_daemon", "run_enhanced"]

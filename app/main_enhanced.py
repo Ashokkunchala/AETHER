@@ -1,6 +1,7 @@
 import json
 import logging
 import platform
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 
+from aether import __version__
 from aether.telemetry import provider_health_summary, runtime_events
 from app.ai_providers import (
     NO_PROVIDER_DETAIL,
@@ -53,6 +55,7 @@ logging.basicConfig(
 logger = logging.getLogger("aether")
 settings = get_settings()
 STATIC_DIR = Path(__file__).parent / "static"
+_STARTED_AT = time.monotonic()
 
 # Rate limiting
 limiter = Limiter(key_func=get_remote_address)
@@ -60,7 +63,7 @@ limiter = Limiter(key_func=get_remote_address)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    logger.info("Starting AETHER Personal AI v0.4.0")
+    logger.info("Starting AETHER Personal AI v%s", __version__)
     gemini_service._init_client()
     schedule_runner = ScheduleRunner()
     app.state.schedule_runner = schedule_runner
@@ -75,7 +78,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="AETHER Personal AI API",
     description="Enhanced Gemini-powered personal assistant with advanced features.",
-    version="0.4.0",
+    version=__version__,
     lifespan=lifespan,
     docs_url="/docs",
     redoc_url="/redoc",
@@ -160,10 +163,12 @@ def _provider_order() -> list[str]:
 
 @app.get("/health")
 def health() -> dict:
+    """Unauthenticated liveness probe; no secrets, tokens, or host details."""
     return {
         "status": "ok",
         "service": "aether",
-        "version": "0.4.0",
+        "version": __version__,
+        "uptime_seconds": round(time.monotonic() - _STARTED_AT, 1),
         "providers": _provider_order(),
         "gemini_configured": gemini_service.is_configured(),
         "environment": settings.environment,
@@ -250,7 +255,7 @@ def health_detailed(request: Request, _=Depends(require_api_token)):
 
     return {
         "status": "ok",
-        "version": "0.4.0",
+        "version": __version__,
         "providers": _provider_order(),
         "gemini_configured": gemini_service.is_configured(),
         "database": "ok" if db_ok else "error",

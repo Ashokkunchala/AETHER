@@ -27,6 +27,23 @@ from rich.table import Table
 
 sys.path.insert(0, str(Path(__file__).parent))
 
+
+# Telugu/emoji replies must survive a non-UTF-8 console: on Windows a piped or
+# redirected stdout defaults to cp1252, and Rich encodes through these very
+# streams, so `aether ask -l te` would die mid-reply with UnicodeEncodeError.
+def _force_utf8(stream: Any) -> None:
+    reconfigure = getattr(stream, "reconfigure", None)
+    if reconfigure is None:  # pragma: no cover - exotic streams
+        return
+    try:
+        reconfigure(encoding="utf-8", errors="replace")
+    except (ValueError, OSError):  # pragma: no cover - closed or frozen stream
+        pass
+
+
+for _stream in (sys.stdout, sys.stderr):
+    _force_utf8(_stream)
+
 # Load the repo .env into the process environment before any command reads
 # os.getenv(...). Without this, `aether serve` mints a random
 # AETHER_API_TOKEN/SECRET_KEY that then overrides the configured values in
@@ -157,15 +174,57 @@ def _ensure_server_secret() -> None:
 # ---------------------------------------------------------------------------
 # brain-backed commands
 # ---------------------------------------------------------------------------
+def _language_option_value(raw: str) -> str:
+    """Validate a CLI language value against the Telugu/English-only policy."""
+    from app.personality import UnsupportedLanguageError, normalize_language
+
+    try:
+        return normalize_language(raw)
+    except UnsupportedLanguageError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+
+
+def _language_prompt(language: str) -> str | None:
+    """System overlay for a CLI turn; ``auto`` keeps the built-in default."""
+    from app.personality import language_instruction
+
+    return None if language == "auto" else language_instruction(language)
+
+
+def _apply_lang_command(raw: str, current: str, console) -> str:
+    """Handle ``/lang`` and ``/lang <en|te|auto>``; returns the new language."""
+    from app.personality import UnsupportedLanguageError, normalize_language
+
+    parts = raw.split(None, 1)
+    if len(parts) == 1:
+        console.print(f"[dim]Reply language: {current} (auto, en, te)[/dim]")
+        return current
+    try:
+        updated = normalize_language(parts[1])
+    except UnsupportedLanguageError as exc:
+        console.print(f"[red]{exc}[/red]")
+        return current
+    console.print(f"[dim]Reply language set to {updated}.[/dim]")
+    return updated
+
+
 @app.command()
 def ask(
     message: str = typer.Argument("", help="Question or instruction; omit for interactive mode."),
     model: str | None = typer.Option(None, "--model", "-m", help="Override the Gemini model."),
     history: bool = typer.Option(True, "--history/--no-history", help="Keep multi-turn context in interactive mode."),
+    language: str = typer.Option(
+        "auto",
+        "--language",
+        "-l",
+        help="Reply language: auto (default), en (English) or te (Telugu).",
+        callback=lambda value: _language_option_value(value) if value else "auto",
+    ),
 ):
     """Ask AETHER directly (local tool loop, streams as it thinks)."""
     from aether.core.brain import AETHERBrain
 
+    lang = language
     brain = AETHERBrain()
     if model:
         brain.model = model
@@ -182,7 +241,8 @@ def ask(
         Panel.fit(
             f"[bold cyan]AETHER[/bold cyan] · providers [magenta]{providers}[/magenta] · "
             f"model [magenta]{brain.active_model}[/magenta] · "
-            f"[cyan]{len(brain.registry)}[/cyan] tools",
+            f"[cyan]{len(brain.registry)}[/cyan] tools · "
+            f"language [magenta]{lang}[/magenta]",
             border_style="cyan",
         )
     )
@@ -195,13 +255,16 @@ def ask(
             continue
         if prompt.lower() in {"/quit", "/exit", "/q"}:
             break
+        if prompt.lower() == "/lang" or prompt.lower().startswith("/lang "):
+            lang = _apply_lang_command(prompt, lang, console)
+            continue
         if prompt.lower() == "/clear":
             if hasattr(brain, "reset"):
                 brain.reset()
             console.print("[dim]history cleared[/dim]")
             continue
         if prompt.lower() == "/help":
-            console.print("[dim]/help /clear /quit · Ctrl+C aborts a turn.[/dim]")
+            console.print("[dim]/help /clear /lang [en|te|auto] /quit · Ctrl+C aborts a turn.[/dim]")
             continue
 
         buffer: list[str] = []
@@ -209,12 +272,13 @@ def ask(
             brain.reset()
         console.print("[bold cyan]AETHER[/bold cyan]")
         try:
-            asyncio.run(_stream_reply(brain, prompt, buffer))
+            ok = asyncio.run(_stream_reply(brain, prompt, buffer, _language_prompt(lang)))
         except KeyboardInterrupt:
             console.print("\n[yellow]stopped[/yellow]")
             continue
         if not interactive:
-            break
+            # One-shot mode must report a failed turn to the shell (CI, scripts).
+            raise typer.Exit(code=0 if ok else 1)
 
 
 async def _cli_confirm(tool, args) -> bool:
@@ -224,8 +288,10 @@ async def _cli_confirm(tool, args) -> bool:
     return typer.confirm("Allow?", default=False)
 
 
-async def _stream_reply(brain, prompt: str, buffer: list[str]) -> None:
-    async for event in brain.ask(prompt, confirm=_cli_confirm):
+async def _stream_reply(brain, prompt: str, buffer: list[str], extra_system: str | None = None) -> bool:
+    """Stream one turn; return False when the brain reported an error event."""
+    ok = True
+    async for event in brain.ask(prompt, confirm=_cli_confirm, extra_system=extra_system):
         kind = event["type"]
         if kind == "text_delta":
             text = event["text"]
@@ -243,8 +309,10 @@ async def _stream_reply(brain, prompt: str, buffer: list[str]) -> None:
         elif kind == "tool_cancelled":
             console.print(f"  [yellow]x {event['tool']}[/yellow] [dim]cancelled[/dim]")
         elif kind == "error":
+            ok = False
             console.print(f"\n[red]error:[/red] {event['error']}")
     console.print()
+    return ok
 
 
 def _run_robot(
@@ -427,10 +495,20 @@ def serve(
 
 
 @app.command()
-def chat(message: str = typer.Argument(None, help="Optional first message; omit for interactive chat")):
+def chat(
+    message: str = typer.Argument(None, help="Optional first message; omit for interactive chat"),
+    language: str = typer.Option(
+        "auto",
+        "--language",
+        "-l",
+        help="Reply language: auto (default), en (English) or te (Telugu).",
+        callback=lambda value: _language_option_value(value) if value else "auto",
+    ),
+):
     """Chat against the HTTP backend (requires 'aether serve' and AETHER_API_TOKEN)."""
     import httpx
 
+    lang = language
     token = os.getenv("AETHER_API_TOKEN", "").strip()
     if not token:
         raise typer.BadParameter("Set AETHER_API_TOKEN in .env before starting terminal chat")
@@ -441,7 +519,7 @@ def chat(message: str = typer.Argument(None, help="Optional first message; omit 
 
     history: list[dict[str, str]] = []
     interactive = message is None
-    console.print(Panel.fit("[bold cyan]AETHER[/bold cyan] · Backend chat", border_style="cyan"))
+    console.print(Panel.fit(f"[bold cyan]AETHER[/bold cyan] · Backend chat · language [magenta]{lang}[/magenta]", border_style="cyan"))
     console.print(f"[dim]Backend: {base} · /help for commands · /quit to exit[/dim]")
     with httpx.Client(timeout=httpx.Timeout(120, connect=10)) as client:
         while True:
@@ -457,15 +535,18 @@ def chat(message: str = typer.Argument(None, help="Optional first message; omit 
                 console.clear()
                 console.print("[dim]Backend conversation cleared.[/dim]")
                 continue
+            if prompt.lower() == "/lang" or prompt.lower().startswith("/lang "):
+                lang = _apply_lang_command(prompt, lang, console)
+                continue
             if prompt.lower() == "/help":
-                console.print("[dim]/help  /clear  /quit · History lives in this process only.[/dim]")
+                console.print("[dim]/help  /clear  /lang [en|te|auto]  /quit · History lives in this process only.[/dim]")
                 continue
             try:
                 with client.stream(
                     "POST",
                     f"{base}/api/chat/stream",
                     headers={"Authorization": f"Bearer {token}"},
-                    json={"message": prompt, "history": history[-20:]},
+                    json={"message": prompt, "history": history[-20:], "language": lang},
                 ) as response:
                     if response.status_code >= 400:
                         try:

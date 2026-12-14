@@ -95,7 +95,10 @@ def register_incident_duration_tools(registry):
         name='review_incident_durations',
         description='Offline duration arithmetic from supplied completed/open incident boundaries and explicit boundary definition/as-of time. Completed-only mean/median, open excluded. No tracking, outage verification, monitoring or production action. IDs/definition text omitted.',
         parameters={'type': 'object', 'properties': {
-            'incidents': {'type': 'array', 'maxItems': 1000, 'items': {'type': 'object', 'properties': {'id': {'type': 'string'}, 'state': {'type': 'string', 'enum': ['open', 'completed']}, 'start': {'type': 'string'}, 'end': {'type': ['string', 'null']}}, 'required': ['id', 'state', 'start'], 'additionalProperties': False}},
+            # Gemini's Schema.type accepts one scalar type only: express the optional
+            # boundary as `nullable` instead of the JSON-Schema union ['string', 'null'],
+            # which makes google.genai raise AttributeError while building the Tool.
+            'incidents': {'type': 'array', 'maxItems': 1000, 'items': {'type': 'object', 'properties': {'id': {'type': 'string'}, 'state': {'type': 'string', 'enum': ['open', 'completed']}, 'start': {'type': 'string'}, 'end': {'type': 'string', 'nullable': True, 'description': 'Completion boundary; omit or send null while the incident is open.'}}, 'required': ['id', 'state', 'start'], 'additionalProperties': False}},
             'boundary_definition': {'type': 'string', 'minLength': 20, 'maxLength': 500, 'description': 'Define identical start/end meaning and cohort, not private context.'},
             'as_of': {'type': 'string', 'description': 'Explicit ISO time with seconds and Z/offset, no later than now.'}},
             'required': ['incidents', 'boundary_definition', 'as_of'], 'additionalProperties': False},

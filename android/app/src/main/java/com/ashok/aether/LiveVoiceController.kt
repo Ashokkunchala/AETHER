@@ -38,6 +38,10 @@ class LiveVoiceController(
     suspend fun start(backendUrl: String, token: String, mode: String = "assistant", language: String = "auto") {
         backendOrigin(backendUrl)
         require(token.length >= 32 && !token.startsWith("replace_")) { "Connect with a valid device token first." }
+        // Telugu and English only: mirrors the backend's 4400 rejection.
+        require(language.trim().lowercase() in setOf("auto", "en", "te")) {
+            "AETHER supports only Telugu (te), English (en) or auto."
+        }
         check(!active) { "A Live Voice session is already active." }
         active = true
         val generation = synchronized(this) { ++sessionGeneration }
