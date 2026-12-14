@@ -33,16 +33,27 @@ own Windows laptop and phone. A green build is not device acceptance.
    (`aether/control/shell.py`); files can be created and edited; git and devops
    helpers exist. There is no single edit-run-tests-iterate tool yet.
 5. Tool integrations - split.
-   - Google Calendar: real OAuth adapters in `app/integrations.py`, and now
-     reachable from chat and voice. `calendar_upcoming` reads the primary
-     calendar; `calendar_propose_event` proposes one exact event and writes
-     nothing. The event is created only when he approves that exact card with
+   - Google Calendar: real OAuth adapters in `app/integrations.py`, reachable
+     from the typed chat. `calendar_upcoming` reads the primary calendar;
+     `calendar_propose_event` proposes one exact event and writes nothing.
+     (The live voice loop has its own smaller read-only tool list -
+     time, reminders, saved memories - so neither Google tool is callable by
+     voice yet.) The event is created only when he approves that exact card with
      his own device credential, inside the five-minute window, through the same
      approval queue the Life Manager uses.
-   - Gmail: real OAuth adapters (search/detail/send) reachable through the
-     authenticated HTTP API and the app UI, not yet exposed as assistant tools.
+   - Gmail: reachable from the typed chat now. `gmail_search` and `gmail_read`
+     are read-only tools over the same connection; `gmail_propose_send` proposes
+     one exact recipient, subject and body and sends nothing. The message goes
+     out only when he approves that card in the chat's "Needs you" panel (or the
+     Life Manager) with his own device credential inside the five-minute window.
+     One plain recipient: no cc, bcc, attachments, labels, archive or delete.
+   - Other Google products: Drive, Docs, Sheets, Slides, Forms, Contacts, Keep,
+     Photos, Meet and the YouTube pages open and read in Chrome through the
+     extension (read-only page skills). There is no Drive or Docs API client, so
+     no document edits, file moves or sharing changes from chat.
    - YouTube: search, visible playback and public-caption summaries work with no
-     API key, by reading the public results page. There is no YouTube Data API
+     API key, by reading the public results page, and all three are assistant
+     tools. See [GOOGLE-IN-CHAT.md](GOOGLE-IN-CHAT.md). There is no YouTube Data API
      client, so channel and playlist data are out of reach and the page reader
      breaks if YouTube changes its markup.
 6. Long-term memory - works and is local. Typed memory categories, a local
