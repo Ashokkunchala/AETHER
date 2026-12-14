@@ -28,9 +28,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from app.config import Settings
 from aether.tools.orchestrator import MAX_TASKS_PER_PLAN, ToolTask, ToolTaskOrchestrator
 from aether.tools.registry import Risk, ToolRegistry, ToolResult
+from app.config import Settings
 
 _PLAN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}\Z")
 _SECRET = re.compile(

@@ -18,8 +18,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
-from app.config import Settings, get_settings
 from app.ai_providers import build_openai_messages, complete_chat, configured_provider_order
+from app.config import Settings, get_settings
 from app.personal_data import require_device_token
 from app.personal_reports import _zone, today_plan
 from app.personal_reports import router as reports_router

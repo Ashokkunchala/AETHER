@@ -195,8 +195,8 @@ def test_worker_start_failure_releases_gate(monkeypatch):
 
 
 def test_registry_fresh_review_and_stop(tmp_path, monkeypatch):
-    from aether.tools.builtin_tools import build_registry
     from aether.security import SecurityStore
+    from aether.tools.builtin_tools import build_registry
 
     monkeypatch.setenv("AETHER_SECURITY_DB", str(tmp_path / "security.db"))
     calls = []

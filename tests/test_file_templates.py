@@ -13,7 +13,6 @@ from aether.file_templates import (
     create_file,
     list_templates,
     preview_create_file,
-    register_file_creation,
 )
 
 
@@ -92,7 +91,7 @@ class TestCreateFile:
         target = tmp_path / 'Dockerfile'
         result = create_file(str(target), kind='dockerfile-python')
         assert result['success'] is True
-        written = target.read_text()
+        written = target.read_text(encoding='utf-8')
         assert written == _TEMPLATES['dockerfile-python'][1]
         assert result['action'] == 'create'
         assert 'starter' in result['note'].lower()
@@ -101,7 +100,7 @@ class TestCreateFile:
         target = tmp_path / 'notes.txt'
         result = create_file(str(target), content='line one\nline two\n')
         assert result['success'] is True
-        assert target.read_text() == 'line one\nline two\n'
+        assert target.read_text(encoding='utf-8') == 'line one\nline two\n'
         assert result['source'] == 'explicit content'
 
     def test_existing_file_never_overwritten_without_flag(self, tmp_path):
@@ -109,7 +108,7 @@ class TestCreateFile:
         target.write_text('ORIGINAL')
         result = create_file(str(target), kind='dockerfile-python')
         assert result['success'] is False
-        assert target.read_text() == 'ORIGINAL'
+        assert target.read_text(encoding='utf-8') == 'ORIGINAL'
 
     def test_overwrite_flag_replaces(self, tmp_path):
         target = tmp_path / 'x.txt'
@@ -117,7 +116,7 @@ class TestCreateFile:
         result = create_file(str(target), content='new', overwrite=True)
         assert result['success'] is True
         assert result['action'] == 'overwrite'
-        assert target.read_text() == 'new'
+        assert target.read_text(encoding='utf-8') == 'new'
 
     def test_writer_failure_is_reported(self, tmp_path):
         def boom(path, content, append):
@@ -151,6 +150,7 @@ class TestRegistryIntegration:
 
     def test_confirmed_execute_writes_file(self, tmp_path):
         import asyncio
+
         from aether.tools.builtin_tools import build_registry, reset_controllers
         reset_controllers()
         registry = build_registry(force=True)
@@ -163,10 +163,11 @@ class TestRegistryIntegration:
             registry.execute('create_file', {'path': str(target), 'kind': 'gitignore-python'}, confirm=approve)
         )
         assert result.ok, result.error
-        assert '__pycache__' in target.read_text()
+        assert '__pycache__' in target.read_text(encoding='utf-8')
 
     def test_unconfirmed_execute_never_writes(self, tmp_path):
         import asyncio
+
         from aether.tools.builtin_tools import build_registry, reset_controllers
         reset_controllers()
         registry = build_registry(force=True)

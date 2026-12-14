@@ -2,6 +2,8 @@
 
 This batch adds two usable, bounded workflows to the existing tool registry and owner-run command line. It does not add unrestricted logged-in browsing, shopping/booking, arbitrary form submission or arbitrary web-app development. It does not install/run anything on your laptop/phone.
 
+> Real-profile Chrome control (extension + native messaging + side panel) is a separate subsystem — see [CHROME-INTEGRATION.md](CHROME-INTEGRATION.md).
+
 ## 1. Custom dashboard creation
 
 `create_custom_dashboard(name, spec)` turns exact supplied data into a new local HTML dashboard with title, source/as-of labels, up to eight metric cards, an optional nonnegative bar chart and an optional table. The layout adapts to laptop,390px and320px widths; on narrow screens table rows become labeled blocks. Charts start at zero and preserve the supplied values. No invented totals, implied live telemetry or unverified trend/health scores.

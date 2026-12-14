@@ -3,10 +3,10 @@ import asyncio
 
 import pytest
 
-from app import life_manager
-from app.personal_local_tools import build_local_registry
 from aether.security import SecurityStore
 from aether.tools.registry import Risk
+from app import life_manager
+from app.personal_local_tools import build_local_registry
 
 
 @pytest.fixture

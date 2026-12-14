@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 
 from aether.mentor import MentorStore
-from aether.mentor_deep import DeepMentor, TRACKS
+from aether.mentor_deep import TRACKS, DeepMentor
 
 
 @pytest.fixture
@@ -15,18 +15,31 @@ def mentor(tmp_path):
 
 def answer(mentor, session, right=True):
     with mentor.store.connect() as db:
-        perm = json.loads(db.execute("SELECT permutation FROM mentor_deep_sessions WHERE id=?", (session["session_id"],)).fetchone()[0])
+        perm = json.loads(
+            db.execute(
+                "SELECT permutation FROM mentor_deep_sessions WHERE id=?", (session["session_id"],)
+            ).fetchone()[0]
+        )
     track, number = session["lesson_id"].rsplit("-", 1)
     expected = TRACKS[track][1][int(number) - 1][4]
-    choices = [i for i, n in enumerate(perm) if n in expected] if right else [i for i, n in enumerate(perm) if n not in expected]
-    return mentor.submit(session["session_id"], choices, "I checked evidence, unsafe options and the next verification step.")
+    choices = (
+        [i for i, n in enumerate(perm) if n in expected]
+        if right
+        else [i for i, n in enumerate(perm) if n not in expected]
+    )
+    return mentor.submit(
+        session["session_id"],
+        choices,
+        "I checked evidence, unsafe options and the next verification step.",
+    )
 
 
 def test_three_levels_each_track_and_every_objective_feedback(mentor):
     assert len(mentor.catalog()) == 36
     for track in TRACKS:
         for locked in (2, 3):
-            with pytest.raises(ValueError): mentor.start(f"{track}-{locked}")
+            with pytest.raises(ValueError):
+                mentor.start(f"{track}-{locked}")
         for level in (1, 2, 3):
             for _ in range(2):
                 session = mentor.start(f"{track}-{level}")
@@ -72,11 +85,13 @@ def test_invalid_decisions_no_record(mentor, choices):
 
 def test_atomic_single_answer_under_race(mentor):
     session = mentor.start("python-1")
+
     def once(_):
         try:
             return answer(mentor, session)["objective_decisions_correct"]
         except ValueError:
             return False
+
     with ThreadPoolExecutor(max_workers=4) as pool:
         assert sum(pool.map(once, range(4))) == 1
 
@@ -94,13 +109,20 @@ def test_clear_is_scoped_and_does_not_erase_starter(mentor):
 def test_registered_deep_paths_respect_stop_and_clear_confirmation(monkeypatch, tmp_path):
     monkeypatch.setenv("AETHER_MENTOR_DB", str(tmp_path / "mentor.db"))
     monkeypatch.setenv("AETHER_SECURITY_DB", str(tmp_path / "security.db"))
-    from aether.tools.builtin_tools import build_registry
     from aether.security import SecurityStore
+    from aether.tools.builtin_tools import build_registry
+
     registry = build_registry(force=True)
+
     async def run():
         assert (await registry.execute("mentor_deep_start", {"lesson_id": "python-1"})).ok
-        assert not (await registry.execute("mentor_deep_clear", {"confirmation": "CLEAR DEEP MENTOR PROGRESS"})).ok
+        assert not (
+            await registry.execute(
+                "mentor_deep_clear", {"confirmation": "CLEAR DEEP MENTOR PROGRESS"}
+            )
+        ).ok
         SecurityStore().set_stop(True)
         assert not (await registry.execute("mentor_deep_start", {"lesson_id": "python-1"})).ok
         assert (await registry.execute("mentor_deep_progress")).ok
+
     asyncio.run(run())

@@ -4,14 +4,14 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from app.main import app
-from app.personal_data import MemoryCreate, create_memory, get_memory_context
 from aether.memory.controls import (
     purge_expired_memories,
     retention_status,
     search_memories,
     set_memory_expiry,
 )
+from app.main import app
+from app.personal_data import MemoryCreate, create_memory, get_memory_context
 
 
 @pytest.fixture(autouse=True)

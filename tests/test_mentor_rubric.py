@@ -7,7 +7,6 @@ from aether.mentor import MentorStore
 from aether.mentor_deep import DeepMentor
 from aether.mentor_rubric import evaluate_reasoning
 
-
 GOOD = (
     "Use finally to release resources, propagate cancellation after cleanup, and cite observed evidence. "
     "I reject swallowing cancellation and reporting success as unsafe. The next step is to verify the "

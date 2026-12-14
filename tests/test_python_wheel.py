@@ -1,9 +1,7 @@
 import asyncio
 import hashlib
-import os
 import subprocess
 import sys
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -91,7 +89,7 @@ def test_missing_pyproject_and_nonempty_output_not_overwritten(project, monkeypa
     monkeypatch.setattr(mod.subprocess, "run", lambda *a, **k: pytest.fail("must not execute"))
     (out / "keep.txt").write_text("keep")
     assert not mod.build_python_wheel(str(root), str(out))["success"]
-    assert (out / "keep.txt").read_text() == "keep"
+    assert (out / "keep.txt").read_text(encoding='utf-8') == "keep"
     (root / "pyproject.toml").unlink()
     assert not mod.preview_python_wheel(str(root), str(out))["success"]
 
@@ -165,7 +163,7 @@ def test_nonzero_never_hashes_or_cleans_partial(project, monkeypatch, code):
     monkeypatch.setattr(mod, "_artifact", lambda *a: pytest.fail("nonzero must not hash"))
     result = mod.build_python_wheel(str(root), str(out))
     assert not result["success"] and result["exit_code"] == code and len(count) == 1
-    assert (out / "partial.txt").read_text() == "private" and "private" not in str(result)
+    assert (out / "partial.txt").read_text(encoding='utf-8') == "private" and "private" not in str(result)
 
 
 @pytest.mark.parametrize("error", [subprocess.TimeoutExpired("private", 120), OSError("private")])
@@ -261,8 +259,8 @@ def test_dispatch_revalidates_after_preview(project, monkeypatch):
 
 
 def test_registry_fresh_review_deny_and_emergency_stop(project, monkeypatch, tmp_path):
-    from aether.tools.builtin_tools import build_registry
     from aether.security import SecurityStore
+    from aether.tools.builtin_tools import build_registry
 
     monkeypatch.setenv("AETHER_SECURITY_DB", str(tmp_path / "security.db"))
     registry = build_registry(force=True)
@@ -298,8 +296,8 @@ def test_registry_fresh_review_deny_and_emergency_stop(project, monkeypatch, tmp
 
 
 def test_stop_or_output_changed_during_review_prevents_dispatch(project, monkeypatch, tmp_path):
-    from aether.tools.builtin_tools import build_registry
     from aether.security import SecurityStore
+    from aether.tools.builtin_tools import build_registry
 
     monkeypatch.setenv("AETHER_SECURITY_DB", str(tmp_path / "security.db"))
     registry = build_registry(force=True)

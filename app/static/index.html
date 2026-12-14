@@ -169,8 +169,14 @@ function renderHistory(){messagesEl.innerHTML="";if(!history.length){const w=doc
 function saveHistory(){if($("saveHistory").checked){try{localStorage.setItem(HISTORY_KEY,JSON.stringify(history.slice(-40)));}catch(e){setStatus("Could not save history in this browser.",true);}}else localStorage.removeItem(HISTORY_KEY);}
 function loadSettings(){try{const s=JSON.parse(localStorage.getItem(SETTINGS_KEY)||"{}");deviceToken=$("deviceToken").value=s.rememberToken?(s.deviceToken||""):"";$("rememberToken").checked=!!s.rememberToken;$("nickname").value=s.nickname||"";$("speakReplies").checked=!!s.speakReplies;$("saveHistory").checked=!!s.saveHistory;if([...$("personalityMode").options].some(o=>o.value===s.mode))$("personalityMode").value=s.mode;if(["auto","en","te"].includes(s.language))$("language").value=s.language;$("speechRate").value=boundedSpeech(s.speechRate,0.5,2);$("speechPitch").value=boundedSpeech(s.speechPitch,0.5,1.5);updateSpeechLabels();if($("saveHistory").checked)history=JSON.parse(localStorage.getItem(HISTORY_KEY)||"[]").slice(-40);}catch(e){history=[];}}
 function boundedSpeech(value,min,max){const n=Number(value);return value===undefined||value===null||!Number.isFinite(n)?1:Math.min(max,Math.max(min,n));}function updateSpeechLabels(){$("speechRateLabel").textContent=Number($("speechRate").value).toFixed(1)+"x";$("speechPitchLabel").textContent=Number($("speechPitch").value).toFixed(1);}for(const id of ["speechRate","speechPitch"])$(id).addEventListener("input",updateSpeechLabels);
-function language(){return $("language").value;}function speechLocale(){return language()==="te"?"te-IN":"en-IN";}
-function speak(text){try{if(!$("speakReplies").checked||!("speechSynthesis"in window))return;window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang=language()==="auto"&&/[\u0C00-\u0C7F]/.test(text)?"te-IN":speechLocale();u.rate=boundedSpeech($("speechRate").value,0.5,2);u.pitch=boundedSpeech($("speechPitch").value,0.5,1.5);u.onstart=()=>setVoiceState("speaking","AETHER is speaking","Tap Stop speaking to interrupt voice playback.");u.onend=()=>setVoiceState("","AETHER is ready","Tap the microphone to speak, or type below.");u.onerror=()=>setVoiceState("","AETHER is ready","Voice playback is unavailable. You can keep chatting by text.");const voices=window.speechSynthesis.getVoices(),prefix=u.lang.toLowerCase();u.voice=voices.find(v=>v.lang.toLowerCase()===prefix)||voices.find(v=>v.lang.toLowerCase().startsWith(prefix.split("-")[0]))||null;window.speechSynthesis.speak(u);}catch(e){setVoiceState("","AETHER is ready","Browser voice playback is unavailable. Your text reply is still available.");}}
+function language(){return $("language").value;}
+// Telugu/English only; mirrors app.personality. "auto" follows Telugu script already
+// on screen (the draft plus the recent replies) so dictation under auto is never
+// silently English-only, which is what the old "te ? te-IN : en-IN" mapping did.
+function hasTelugu(s){for(let i=0;i<(s||"").length;i++){const c=s.charCodeAt(i);if(c>=0x0C00&&c<=0x0C7F)return true;}return false;}
+function speechLocale(){const l=language();if(l==="te")return"te-IN";if(l==="en")return"en-IN";const seen=($("message")?$("message").value:"")+" "+history.slice(-4).map(m=>m.content).join(" ");return hasTelugu(seen)?"te-IN":"en-IN";}
+function ttsLocale(text){const l=language();if(l==="te")return"te-IN";if(l==="en")return"en-IN";return hasTelugu(text)?"te-IN":"en-IN";}
+function speak(text){try{if(!$("speakReplies").checked||!("speechSynthesis"in window))return;window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang=ttsLocale(text);u.rate=boundedSpeech($("speechRate").value,0.5,2);u.pitch=boundedSpeech($("speechPitch").value,0.5,1.5);u.onstart=()=>setVoiceState("speaking","AETHER is speaking","Tap Stop speaking to interrupt voice playback.");u.onend=()=>setVoiceState("","AETHER is ready","Tap the microphone to speak, or type below.");u.onerror=()=>setVoiceState("","AETHER is ready","Voice playback is unavailable. You can keep chatting by text.");const voices=window.speechSynthesis.getVoices(),prefix=u.lang.toLowerCase();u.voice=voices.find(v=>v.lang.toLowerCase()===prefix)||voices.find(v=>v.lang.toLowerCase().startsWith(prefix.split("-")[0]))||null;window.speechSynthesis.speak(u);}catch(e){setVoiceState("","AETHER is ready","Browser voice playback is unavailable. Your text reply is still available.");}}
 function cancelRecognition(){if(activeRecognition){try{activeRecognition.abort();}catch(e){}activeRecognition=null;}setVoiceState("","AETHER is ready","Voice capture is stopped. Transcript has not been sent automatically.");}
 $("voiceStop").addEventListener("click",cancelRecognition);$("stopSpeech").addEventListener("click",()=>{if("speechSynthesis"in window)window.speechSynthesis.cancel();setVoiceState("","AETHER is ready","Spoken reply stopped.");});
 async function sendMessage(text){text=text.trim();if(!text||busy)return;const prior=history.slice(-20);addMessage("user",text);history.push({role:"user",content:text});$("message").value="";busy=true;activeChat=new AbortController();$("send").disabled=true;$("mic").disabled=true;$("voiceStart").disabled=true;$("clear").disabled=true;$("stop").hidden=false;setStatus("Connecting to AETHER…");setVoiceState("thinking","AETHER is thinking","Receiving a streamed response. You can cancel this reply.");let streamedReply="";
@@ -337,20 +343,27 @@ async function perf(){
 perf();setInterval(perf,5000);
 // Wake word: browser speech recognition listens for "aether" and starts Live Voice.
 // Honest limit: Chrome/Edge recognition sends audio to their speech service; it is not offline.
-let wakeRec=null,wakeOn=false;
+let wakeRec=null,wakeOn=false,wakeFlip=false;
+// One recognizer can only watch one language. Under "auto" we alternate between
+// Indian English and Indian Telugu each time the listener restarts, so a
+// Telugu "ఏథర్" is heard as well as an English "Hey Aether".
+function wakeLocale(){const l=language();if(l==="te")return"te-IN";if(l==="en")return"en-IN";return wakeFlip?"te-IN":"en-IN";}
 function stopWake(){wakeOn=false;if(wakeRec){try{wakeRec.onend=null;wakeRec.stop();}catch(e){}wakeRec=null;}}
 function startWake(){
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!SR){setStatus("Wake word needs Chrome or Edge speech recognition.",true);$("wakeWord").checked=false;return;}
+  if(wakeRec){try{wakeRec.onend=null;wakeRec.stop();}catch(e){}wakeRec=null;}
   wakeOn=true;
-  const rec=new SR();rec.lang="en-IN";rec.interimResults=false;rec.maxAlternatives=1;
-  rec.onresult=e=>{const heard=Array.from(e.results).map(r=>r[0].transcript.toLowerCase()).join(" ");
-    if(/\b(?:aether|ether)\b/.test(heard)){stopWake();$("wakeWord").checked=false;
+  const rec=new SR();rec.lang=wakeLocale();rec.interimResults=false;rec.maxAlternatives=1;
+  rec.onresult=e=>{const heard=Array.from(e.results).map(r=>r[0].transcript).join(" ");
+    if(/\baether\b|\bhey\s+ether\b/i.test(heard)||/ఏ[\s\\u0C00-\\u0C7F]{0,3}[థతద][\s\\u0C00-\\u0C7F]{0,3}[ర్]/.test(heard)){stopWake();$("wakeWord").checked=false;
       if(!$("liveVoiceConnect").hidden)$("liveVoiceConnect").click();
       setStatus("Wake word heard. Starting Live Voice.");}};
   rec.onerror=()=>{wakeOn=false;$("wakeWord").checked=false;setStatus("Wake word stopped: speech recognition error or permission denied.",true);};
-  rec.onend=()=>{if(wakeOn&&$("wakeWord").checked){try{rec.start();}catch(e){wakeOn=false;}}};
-  wakeRec=rec;try{rec.start();setStatus('Wake word on. Say "Hey Aether". The mic is open for your browser speech service.');}catch(e){wakeOn=false;$("wakeWord").checked=false;}
+  rec.onend=()=>{if(!wakeOn||!$("wakeWord").checked)return;
+    if(language()==="auto"){wakeFlip=!wakeFlip;startWake();return;}
+    try{rec.start();}catch(e){wakeOn=false;}};
+  wakeRec=rec;try{rec.start();setStatus('Wake word on ('+rec.lang+'). Say "Hey Aether" or "ఏథర్". The mic is open for your browser speech service.');}catch(e){wakeOn=false;$("wakeWord").checked=false;}
 }
 $("wakeWord").addEventListener("change",()=>{if($("wakeWord").checked){if(!$("liveVoiceConnect").hidden)startWake();else{$("wakeWord").checked=false;setStatus("Stop Live Voice before turning the wake word on.",true);}}else stopWake();});
 new MutationObserver(()=>{if(document.body.dataset.liveState==="active"&&wakeOn){stopWake();$("wakeWord").checked=false;}}).observe(document.body,{attributes:true,attributeFilter:["data-live-state"]});

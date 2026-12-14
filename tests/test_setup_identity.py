@@ -5,7 +5,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_checkout_guide_targets_current_feature_branch():
-    text = (ROOT / 'docs/INSTALLATION-AND-LIVE-TERMINAL.md').read_text()
+    text = (ROOT / 'docs/INSTALLATION-AND-LIVE-TERMINAL.md').read_text(encoding='utf-8')
     assert 'improve/security-quality-gates' not in text
     assert 'git switch main' in text
     assert 'git pull origin main' in text
@@ -14,7 +14,7 @@ def test_checkout_guide_targets_current_feature_branch():
 
 
 def test_installer_displays_aether_but_keeps_existing_paths_and_task():
-    text = (ROOT / 'INSTALL-AETHER.ps1').read_text()
+    text = (ROOT / 'INSTALL-AETHER.ps1').read_text(encoding='utf-8')
     assert 'AETHER Personal AI - Windows installer' in text
     assert 'Programs\\AETHER' in text
     assert '-TaskName "AETHER Personal AI"' in text
@@ -31,15 +31,15 @@ def test_installer_displays_aether_but_keeps_existing_paths_and_task():
 
 def test_batch_entry_points_preserve_scripts_and_show_current_name():
     for name in ['INSTALL_AETHER.bat', 'START-AETHER.bat']:
-        text = (ROOT / name).read_text()
+        text = (ROOT / name).read_text(encoding='utf-8')
         assert 'AETHER Personal AI -' in text
         assert 'scripts\\start-windows.ps1' in text
-    assert 'scripts\\setup-windows.ps1' in (ROOT / 'INSTALL_AETHER.bat').read_text()
+    assert 'scripts\\setup-windows.ps1' in (ROOT / 'INSTALL_AETHER.bat').read_text(encoding='utf-8')
 
 
 def test_legacy_readme_points_to_real_guides_without_unbounded_claims():
     import re
-    text = (ROOT / 'AETHER_README.md').read_text()
+    text = (ROOT / 'AETHER_README.md').read_text(encoding='utf-8')
     assert text.startswith('# AETHER')
     assert 'Remembers everything' not in text
     assert 'Full Windows Control' not in text
@@ -50,7 +50,7 @@ def test_legacy_readme_points_to_real_guides_without_unbounded_claims():
 
 
 def test_terminal_transcript_label_matches_active_display():
-    text = (ROOT / 'docs/WINDOWS-TERMINAL.md').read_text()
+    text = (ROOT / 'docs/WINDOWS-TERMINAL.md').read_text(encoding='utf-8')
     assert '`You:` / `AETHER:`' in text
     assert '`AETHER.lnk`' in text
     assert 'legacy neural wake trigger' in text

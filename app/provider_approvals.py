@@ -7,8 +7,8 @@ from datetime import UTC, datetime
 
 from fastapi import Header, HTTPException
 
-from app.core.ws_sessions import SessionIdentity
 from aether.security import SecurityStore
+from app.core.ws_sessions import SessionIdentity
 
 
 def identity(authorization: str | None = Header(default=None)) -> SessionIdentity:

@@ -141,7 +141,10 @@ def test_no_special_files_or_links(tmp_path):
     path = tmp_path / 'backup.json'
     path.write_text('{"BackupJobs":[]}')
     link = tmp_path / 'link.json'
-    link.symlink_to(path)
+    try:
+        link.symlink_to(path)
+    except OSError as exc:
+        pytest.skip(f'symlinks unavailable on this host: {exc}')
     with pytest.raises(ValueError):
         review_backup_jobs_export(str(link))
     directory = tmp_path / 'directory.json'

@@ -31,8 +31,8 @@ class LiveDrivers:
                 sts = session.client("sts", config=config)
                 self._drivers[key] = EC2Driver(ec2, sts)
             elif kind == "k8s_scale":
-                from kubernetes import client, config
                 import yaml
+                from kubernetes import client, config
                 paths = os.getenv("KUBECONFIG", str(__import__("pathlib").Path.home() / ".kube" / "config")).split(os.pathsep)
                 for path in paths:
                     with open(path, encoding="utf-8") as stream:

@@ -66,6 +66,6 @@ def test_truncation_and_append_overflow_do_not_save():
 
 def test_error_and_clear_and_no_network_or_storage():
     run("load();consent();e.noteVoiceStart.click();rec.onerror({error:'not-allowed'});assert(rec.aborted);assert(!e.noteVoiceStart.disabled);e.noteVoiceDraft.value='draft';e.noteVoiceClear.click();assert.equal(e.noteVoiceDraft.value,'');")
-    source = SCRIPT.read_text()
+    source = SCRIPT.read_text(encoding='utf-8')
     assert 'fetch(' not in source and 'localStorage' not in source and 'sessionStorage' not in source
     assert '.submit(' not in source and '.requestSubmit(' not in source

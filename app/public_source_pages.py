@@ -15,8 +15,8 @@ from urllib.parse import parse_qsl, urljoin, urlsplit, urlunsplit
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.personal_data import require_device_token
 from aether.tools.net.web_tools import _TextExtractor
+from app.personal_data import require_device_token
 
 router = APIRouter(prefix='/pages', dependencies=[Depends(require_device_token)])
 MAX_BYTES = 1_000_000

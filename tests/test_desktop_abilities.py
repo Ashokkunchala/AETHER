@@ -82,10 +82,10 @@ def test_create_file_preview_confirm_no_overwrite(home):
     assert da.create_new_file("Documents", "Dockerfile", "FROM evil\n", tok)["success"] is False
     pre = da.create_new_file("Documents", "Dockerfile", "FROM alpine\n")
     done = da.create_new_file("Documents", "Dockerfile", "FROM alpine\n", pre["confirmation_token"])
-    assert done["success"] and (home / "Documents" / "Dockerfile").read_text() == "FROM alpine\n"
+    assert done["success"] and (home / "Documents" / "Dockerfile").read_text(encoding='utf-8') == "FROM alpine\n"
     again = da.create_new_file("Documents", "Dockerfile", "FROM other\n")
     assert again["success"] is False and "already exists" in again["error"]
-    assert (home / "Documents" / "Dockerfile").read_text() == "FROM alpine\n"
+    assert (home / "Documents" / "Dockerfile").read_text(encoding='utf-8') == "FROM alpine\n"
 
 
 @pytest.mark.parametrize("folder,name", [
@@ -157,7 +157,7 @@ def test_gmail_sign_in_flow(home):
 
     out = da.gmail_sign_in(post=post, opener=opener, timeout=10)
     assert out["success"], out
-    assert json.loads(da.token_path().read_text())["scope"] == da.GMAIL_SCOPE
+    assert json.loads(da.token_path().read_text(encoding='utf-8'))["scope"] == da.GMAIL_SCOPE
     assert da.gmail_sign_out()["success"] and not da.token_path().exists()
 
 

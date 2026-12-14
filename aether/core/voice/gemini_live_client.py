@@ -69,7 +69,10 @@ class GeminiLiveClient:
         self.system_instruction = system_instruction if system_instruction is not None else (
             DEFAULT_PERSONA + "\n\n" + overlay_for(default_store().get())
         )
-        self.tools = tools or []
+        # Gemini rejects JSON-Schema keys/types the raw declarations may carry.
+        from aether.tools.gemini_schema import to_gemini
+
+        self.tools = to_gemini(tools or [])
         self.output_sample_rate = output_sample_rate
         # When True the server-side VAD is disabled and the client must send
         # activity_start/activity_end around each user utterance.

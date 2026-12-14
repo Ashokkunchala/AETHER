@@ -5,6 +5,8 @@
   const start = get('noteVoiceStart'), stop = get('noteVoiceStop'), add = get('noteVoiceAppend');
   const draft = get('noteVoiceDraft'), status = get('noteVoiceStatus');
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  // Telugu and English only; mirrors the server-side language allow-list.
+  const DICTATION_LANGUAGES = ['en-IN', 'te-IN'];
   let current = null, timer = null;
   function say(text) { status.textContent = text; }
   function finish(recognition) {
@@ -37,7 +39,12 @@
       say('This browser cannot require on-device recognition. Nothing started. Type/paste or explicitly choose browser-service mode.'); return;
     }
     if ('processLocally' in recognition) recognition.processLocally = local;
-    recognition.lang = get('noteVoiceLanguage').value;
+    const dictationLang = get('noteVoiceLanguage').value;
+    if (!DICTATION_LANGUAGES.includes(dictationLang)) {
+      say('Choose English (India) or Telugu (India) before dictating. Nothing started.');
+      return;
+    }
+    recognition.lang = dictationLang;
     recognition.continuous = true; recognition.interimResults = false; recognition.maxAlternatives = 1;
     current = recognition; draft.readOnly = true; start.disabled = true; stop.disabled = false; add.disabled = true;
     const base = draft.value;

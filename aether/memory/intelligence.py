@@ -5,6 +5,7 @@ service. Semantic search uses the optional local ChromaDB + sentence-transformer
 stack already vendored as optional dependencies; when they are not installed the
 tool says so honestly instead of falling back to a network service.
 """
+
 from __future__ import annotations
 
 import re
@@ -39,8 +40,14 @@ _SECRET_VALUE_PATTERNS = (
     ('bearer jwt', re.compile(r'\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}\b')),
 )
 _SECRET_CLAIM_PATTERNS = (
-    ('password claim', re.compile(r'\b(pass(word|code|phrase)|pin)\b\s*(is|:|=)\s*\S+', re.IGNORECASE)),
-    ('api key claim', re.compile(r'\b(api[-_ ]?key|secret|token)\b\s*(is|:|=)\s*\S+', re.IGNORECASE)),
+    (
+        'password claim',
+        re.compile(r'\b(pass(word|code|phrase)|pin)\b\s*(is|:|=)\s*\S+', re.IGNORECASE),
+    ),
+    (
+        'api key claim',
+        re.compile(r'\b(api[-_ ]?key|secret|token)\b\s*(is|:|=)\s*\S+', re.IGNORECASE),
+    ),
 )
 
 _STOPWORDS = frozenset(
@@ -50,13 +57,16 @@ _STOPWORDS = frozenset(
 
 def _store():
     from app.personal_data import _connect
+
     return _connect()
 
 
 def memory_categories():
     """List the structured memory types and their purpose. No data read."""
     return {
-        'categories': [{'name': name, 'purpose': purpose} for name, purpose in MEMORY_CATEGORIES.items()],
+        'categories': [
+            {'name': name, 'purpose': purpose} for name, purpose in MEMORY_CATEGORIES.items()
+        ],
         'notice': 'Guidance vocabulary only: existing free-text categories keep working. Saving under these names makes review, digests and retention decisions reliable.',
     }
 
@@ -73,7 +83,9 @@ def sensitive_text_reasons(text: str):
 def scan_memories_for_secrets():
     """Report IDs of saved memories whose text looks secret-shaped. Values never echoed."""
     with _store() as db:
-        rows = db.execute('SELECT id,text FROM memories ORDER BY id DESC LIMIT ?', (MAX_SCAN_ROWS + 1,)).fetchall()
+        rows = db.execute(
+            'SELECT id,text FROM memories ORDER BY id DESC LIMIT ?', (MAX_SCAN_ROWS + 1,)
+        ).fetchall()
     flagged = []
     for row in rows[:MAX_SCAN_ROWS]:
         reasons = sensitive_text_reasons(row['text'])
@@ -91,7 +103,7 @@ def summarize_memories(category: str = ''):
     """Extractive per-category digest: counts, recency and frequent terms. Not an LLM summary."""
     if not isinstance(category, str) or len(category) > 40:
         raise ValueError('Category must be up to 40 characters.')
-    sql, params = 'SELECT id,text,category,created_at,expires_at FROM memories', []
+    sql = 'SELECT id,text,category,created_at,expires_at FROM memories'
     with _store() as db:
         rows = db.execute(sql + ' ORDER BY id DESC LIMIT ?', (MAX_SCAN_ROWS + 1,)).fetchall()
     by_category: dict[str, list] = {}
@@ -106,14 +118,16 @@ def summarize_memories(category: str = ''):
             for word in re.findall(r'[a-zA-Z][a-zA-Z0-9_+-]{2,}', item['text'].lower()):
                 if word not in _STOPWORDS:
                     terms[word] += 1
-        digests.append({
-            'category': name,
-            'record_count': len(items),
-            'newest_memory_id': items[0]['id'],
-            'oldest_created_at': items[-1]['created_at'],
-            'newest_created_at': items[0]['created_at'],
-            'frequent_terms': [term for term, _ in terms.most_common(10)],
-        })
+        digests.append(
+            {
+                'category': name,
+                'record_count': len(items),
+                'newest_memory_id': items[0]['id'],
+                'oldest_created_at': items[-1]['created_at'],
+                'newest_created_at': items[0]['created_at'],
+                'frequent_terms': [term for term, _ in terms.most_common(10)],
+            }
+        )
     return {
         'records_reviewed': min(len(rows), MAX_SCAN_ROWS),
         'partial_records': len(rows) > MAX_SCAN_ROWS,
@@ -122,7 +136,9 @@ def summarize_memories(category: str = ''):
     }
 
 
-_SUBJECT_SPLIT = re.compile(r'\s*(?::|\bis\b|\bare\b|\bprefers\b|\blike[sd]?\b|\bwants?\b|\buses?\b|=)\s*', re.IGNORECASE)
+_SUBJECT_SPLIT = re.compile(
+    r'\s*(?::|\bis\b|\bare\b|\bprefers\b|\blike[sd]?\b|\bwants?\b|\buses?\b|=)\s*', re.IGNORECASE
+)
 
 
 def conflict_candidates():
@@ -146,7 +162,9 @@ def conflict_candidates():
     for (cat, subject), entries in subjects.items():
         remainders = {remainder for _, remainder in entries}
         if len(entries) > 1 and len(remainders) > 1:
-            candidates.append({'category': cat, 'subject': subject, 'memory_ids': [mid for mid, _ in entries]})
+            candidates.append(
+                {'category': cat, 'subject': subject, 'memory_ids': [mid for mid, _ in entries]}
+            )
         if len(candidates) >= 50:
             break
     return {
@@ -168,8 +186,12 @@ def _semantic_collection():
 
     root = Path.home() / '.aether' / 'memory-semantic'
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
-    client = chromadb.PersistentClient(path=str(root), settings=Settings(anonymized_telemetry=False))
-    collection = client.get_or_create_collection(name='aether_saved_memories', metadata={'hnsw:space': 'cosine'})
+    client = chromadb.PersistentClient(
+        path=str(root), settings=Settings(anonymized_telemetry=False)
+    )
+    collection = client.get_or_create_collection(
+        name='aether_saved_memories', metadata={'hnsw:space': 'cosine'}
+    )
     encoder = SentenceTransformer('all-MiniLM-L6-v2')
     return client, collection, encoder
 
@@ -204,14 +226,18 @@ def semantic_search_memories(query: str, limit: int = 10):
             metadatas=[{'category': row['category'][:40]} for row in rows],
             embeddings=encoder.encode([row['text'][:MAX_TEXT] for row in rows]).tolist(),
         )
-    found = collection.query(query_embeddings=[encoder.encode(query).tolist()], n_results=min(limit, max(len(rows), 1)))
+    found = collection.query(
+        query_embeddings=[encoder.encode(query).tolist()], n_results=min(limit, max(len(rows), 1))
+    )
     results = []
     if found and found.get('ids') and found['ids'][0]:
         for position, doc_id in enumerate(found['ids'][0]):
-            results.append({
-                'memory_id': int(doc_id.removeprefix('mem-')),
-                'distance': found['distances'][0][position] if found.get('distances') else None,
-            })
+            results.append(
+                {
+                    'memory_id': int(doc_id.removeprefix('mem-')),
+                    'distance': found['distances'][0][position] if found.get('distances') else None,
+                }
+            )
     return {
         'available': True,
         'results': results,
@@ -221,17 +247,59 @@ def semantic_search_memories(query: str, limit: int = 10):
 
 def register_memory_intelligence(registry):
     from aether.tools.registry import Risk, Tool
+
     definitions = [
-        ('memory_categories', 'List the structured memory types (personal, conversational, projects, technical, learning, tasks, work, context) and what belongs in each. Guidance only; reads no data.', memory_categories, Risk.SAFE, {}, []),
-        ('memory_digest', 'Extractive per-category digest of saved memories: record counts, date range and frequent terms. Not an LLM summary; no content leaves the machine.', summarize_memories, Risk.SAFE,
-         {'category': {'type': 'string', 'description': 'Optional exact category to digest'}}, []),
-        ('memory_review_conflict_candidates', 'List candidate same-subject/different-claim memory ID groups for user review. Heuristic only, never a contradiction verdict; nothing is merged or changed.', conflict_candidates, Risk.SAFE, {}, []),
-        ('memory_scan_sensitive', 'Report IDs of saved memories whose text looks secret-shaped (keys, tokens, passwords). Values are never echoed; move real secrets to the native credential vault.', scan_memories_for_secrets, Risk.SAFE, {}, []),
-        ('memory_semantic_search', 'Local-only semantic search over saved memories using on-device embeddings. Honest unavailable result when the optional local stack is not installed; never a network or paid fallback.', semantic_search_memories, Risk.SAFE,
-         {'query': {'type': 'string'}, 'limit': {'type': 'integer'}}, ['query']),
+        (
+            'memory_categories',
+            'List the structured memory types (personal, conversational, projects, technical, learning, tasks, work, context) and what belongs in each. Guidance only; reads no data.',
+            memory_categories,
+            Risk.SAFE,
+            {},
+            [],
+        ),
+        (
+            'memory_digest',
+            'Extractive per-category digest of saved memories: record counts, date range and frequent terms. Not an LLM summary; no content leaves the machine.',
+            summarize_memories,
+            Risk.SAFE,
+            {'category': {'type': 'string', 'description': 'Optional exact category to digest'}},
+            [],
+        ),
+        (
+            'memory_review_conflict_candidates',
+            'List candidate same-subject/different-claim memory ID groups for user review. Heuristic only, never a contradiction verdict; nothing is merged or changed.',
+            conflict_candidates,
+            Risk.SAFE,
+            {},
+            [],
+        ),
+        (
+            'memory_scan_sensitive',
+            'Report IDs of saved memories whose text looks secret-shaped (keys, tokens, passwords). Values are never echoed; move real secrets to the native credential vault.',
+            scan_memories_for_secrets,
+            Risk.SAFE,
+            {},
+            [],
+        ),
+        (
+            'memory_semantic_search',
+            'Local-only semantic search over saved memories using on-device embeddings. Honest unavailable result when the optional local stack is not installed; never a network or paid fallback.',
+            semantic_search_memories,
+            Risk.SAFE,
+            {'query': {'type': 'string'}, 'limit': {'type': 'integer'}},
+            ['query'],
+        ),
     ]
     for name, description, handler, risk, properties, required in definitions:
-        registry.register(Tool(name=name, description=description,
-                               parameters={'type': 'object', 'properties': properties, 'required': required},
-                               handler=handler, risk=risk, category='memory',
-                               requires_confirmation=False, never_auto_approve=False))
+        registry.register(
+            Tool(
+                name=name,
+                description=description,
+                parameters={'type': 'object', 'properties': properties, 'required': required},
+                handler=handler,
+                risk=risk,
+                category='memory',
+                requires_confirmation=False,
+                never_auto_approve=False,
+            )
+        )

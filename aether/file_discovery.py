@@ -112,7 +112,10 @@ def discover_files(root, query='', mode='search'):
                         continue
                     try:
                         metadata = entry.stat(follow_symlinks=False)
-                        if _link(metadata) or metadata.st_dev != root_stat.st_dev or bool(getattr(metadata, 'st_file_attributes', 0) & 0x6):
+                        # Windows DirEntry.stat(follow_symlinks=False) reports
+                        # st_dev=0 (volume id is unavailable without a handle),
+                        # so only compare when the entry actually carries one.
+                        if _link(metadata) or (metadata.st_dev and metadata.st_dev != root_stat.st_dev) or bool(getattr(metadata, 'st_file_attributes', 0) & 0x6):
                             skipped += 1
                             continue
                         if stat.S_ISDIR(metadata.st_mode):

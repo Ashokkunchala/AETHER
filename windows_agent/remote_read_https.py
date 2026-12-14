@@ -14,13 +14,13 @@ import ssl
 import sys
 import threading
 import time
+from datetime import UTC
 from pathlib import Path
 
 from fastapi import FastAPI
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from windows_agent.remote_read_api import router
-
 
 _ROUTE = re.compile(r'^/v1/remote-read/requests(?:/[0-9a-f]{32}(?:/cancel)?)?$')
 
@@ -110,7 +110,7 @@ class Boundary:
         while True:
             try:
                 item = await asyncio.wait_for(receive(), timeout=max(0, deadline - loop.time()))
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 await _refuse(send, 408)
                 return
             if item['type'] == 'http.disconnect':
@@ -162,13 +162,14 @@ def launch_plan(bind, host, cert, key):
     cert, key = Path(cert), Path(key)
     if cert.is_symlink() or key.is_symlink() or not cert.is_file() or not key.is_file() or cert.stat().st_size > 65536 or key.stat().st_size > 65536:
         raise ValueError('Existing reviewed bounded certificate/key files required, not direct links.')
+    from datetime import datetime, timedelta
+
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes
-    from cryptography.hazmat.primitives.asymmetric import rsa, ec
+    from cryptography.hazmat.primitives.asymmetric import ec, rsa
     from cryptography.x509.oid import ExtendedKeyUsageOID
-    from datetime import datetime, timedelta, timezone
     certificate = x509.load_pem_x509_certificate(cert.read_bytes())
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if not certificate.not_valid_before_utc <= now or certificate.not_valid_after_utc < now + timedelta(days=7):
         raise ValueError('Certificate not currently valid for at least seven more days.')
     if certificate.extensions.get_extension_for_class(x509.BasicConstraints).value.ca:
@@ -204,8 +205,8 @@ def main():
     parser.add_argument('--key', required=True)
     parser.add_argument('--serve', action='store_true', help='After offline validation, require exact interactive exposure approval')
     args = parser.parse_args()
-    from cryptography.x509 import ExtensionNotFound
     from cryptography.exceptions import UnsupportedAlgorithm
+    from cryptography.x509 import ExtensionNotFound
     try:
         plan = launch_plan(args.bind, args.host, args.cert, args.key)
         print(json.dumps(plan, indent=2))

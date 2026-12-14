@@ -83,7 +83,7 @@ def test_disconnect_discards_stale_read_and_keeps_unknown_create_state():
 
 
 def test_ui_never_persists_expense_drafts_keys_or_token():
-    source = SCRIPT.read_text()
+    source = SCRIPT.read_text(encoding='utf-8')
     assert 'localStorage' not in source and 'sessionStorage' not in source
     assert 'innerHTML' not in source and 'insertAdjacentHTML' not in source
     assert 'fetch(' not in source  # Uses existing authenticated api helper only.

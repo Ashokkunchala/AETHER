@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pytest
 
-from aether.youtube_search import play_youtube, register_youtube_search, search_youtube
+from aether.youtube_search import play_youtube, search_youtube
 
 RESULTS_HTML = r"""
 <html><body><script>var ytInitialData = {"contents":[
@@ -141,6 +141,7 @@ class TestRegistryIntegration:
     def test_search_handler_runs_through_registry(self):
         import asyncio
         from unittest.mock import patch
+
         from aether.tools.builtin_tools import build_registry, reset_controllers
         reset_controllers()
         registry = build_registry(force=True)

@@ -1,0 +1,41 @@
+{
+  "manifest_version": 3,
+  "name": "AETHER Browser Bridge",
+  "version": "0.1.0",
+  "description": "Secure bridge between Google Chrome and the local AETHER assistant. Controls tabs and pages only after the AETHER backend approves each command.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAt9ZJVchuouPmweEB9JJG54qNhFn+W+2QHzZ1RDBhsI+F+Hw4KaqN60cVI6/F5jvfRDunB0o72EW1ZDnOx3h+ku5e7rJEK99Chp98tVTlbXd/Ij5oHkQfBp1In7XhmF2SRJRuaBT4gYN8Pfl41J6nCH5AMOTbiiUJsA5bTUvWbq/3ve/l1iYRFyRcdt8gPaNYgmOGwwKwLbS+RMD7bI1DXH3QPIFEopYUaIABo87kqcBXgFDBYKO5+rVmqrtUSg00CJMtk1r+lAqYWicdqwL/tcmP6/oSEQT8EGrch7trDZ5T+Gilr3vF8555xect1fmgX1V04CBIBnfoWKHmcWFYPQIDAQAB",
+  "minimum_chrome_version": "116",
+  "permissions": ["tabs", "storage", "sidePanel", "nativeMessaging"],
+  "host_permissions": ["http://*/*", "https://*/*"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "action": {
+    "default_title": "AETHER",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  }
+}

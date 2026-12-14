@@ -163,8 +163,9 @@
     socket.addEventListener("error",()=>status("Live connection failed. Check API token, backend config and model access.",true));
     socket.addEventListener("close",event=>{
       releaseCapture(false);socket=null;
-      if(!userStopped&&!event.wasClean&&![4401,4403,1013].includes(event.code)){scheduleReconnect();return;}
-      if(event.code===4401)status("Live authorization failed. Check your AETHER token.",true);
+      if(!userStopped&&!event.wasClean&&![4400,4401,4403,1013].includes(event.code)){scheduleReconnect();return;}
+      if(event.code===4400)status("Live voice language not supported. Choose English or Telugu.",true);
+      else if(event.code===4401)status("Live authorization failed. Check your AETHER token.",true);
       else if(event.code===4403)status("This page origin is not allowed for live voice.",true);
       else if(event.code===4429)status("Live Voice session limit reached. Stop another active session and try again.",true);
       else if(event.code===1013)status("Live voice is unavailable: configure a supported Gemini Live model and API key.",true);

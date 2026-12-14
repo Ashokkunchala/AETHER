@@ -63,12 +63,12 @@ def test_report_rendering_safe_text_and_partial_empty_state():
 
 
 def test_dashboard_uses_helper_and_preserves_legacy_board():
-    html = (ROOT / 'app/static/life-manager.html').read_text()
+    html = (ROOT / 'app/static/life-manager.html').read_text(encoding='utf-8')
     assert html.index('src="/static/life-reports.js"') < html.index('const $=')
     assert 'new Date().toISOString().slice(0,' not in html
     assert 'await AetherReports.renderToday(api)' in html
     assert 'monthReport:AetherReports.monthReport' in html
     assert 'await expensePanel.load' in html or 'return expensePanel.load()' in html
-    assert 'monthReport(api,month)' in (ROOT / 'app/static/expense-panel.js').read_text()
+    assert 'monthReport(api,month)' in (ROOT / 'app/static/expense-panel.js').read_text(encoding='utf-8')
     assert 'Before today in browser timezone' in html
     assert 'data-done' in html and 'data-postpone' in html and 'data-delete-task' in html

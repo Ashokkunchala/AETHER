@@ -83,7 +83,7 @@ def test_bounded_sorted_locations_and_counts():
     assert result["finding_count"] == 101 and result["returned_count"] == 100 and result["partial"]
     assert [r["line"] for r in result["findings"]] == list(range(1, 101))
     result = review_python('x="అ"; eval(x)')
-    assert result["findings"][0]["column_utf8_zero_based"] == len('x="అ"; '.encode("utf-8"))
+    assert result["findings"][0]["column_utf8_zero_based"] == len('x="అ"; '.encode())
 
 
 def test_ast_node_budget():

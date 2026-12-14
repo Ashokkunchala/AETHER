@@ -13,7 +13,7 @@ def test_helper_has_only_narrow_business_endpoints():
 
 
 def test_source_contract_does_not_claim_remote_enforcement():
-    text=(ROOT/'docs/WINDOWS-CAPABILITY-CONTRACT.md').read_text()
+    text=(ROOT/'docs/WINDOWS-CAPABILITY-CONTRACT.md').read_text(encoding='utf-8')
     for phrase in ['No real laptop','not proof','not utilization','empty by default',"isn't task cancellation",'explicitly requested','remaining gaps','not a newly implemented API','unknown/still running','PID reuse','loopback-only']:
         assert phrase.lower() in text.lower()
 
@@ -25,18 +25,18 @@ def test_registry_sensitive_execution_gates_without_controller_calls(tmp_path,mo
         assert registry.get(name).confirm_required
     # Existing gap is named explicitly, never misrepresented as enforcement.
     assert registry.get('screenshot').confirm_required
-    text=(ROOT/'docs/WINDOWS-CAPABILITY-CONTRACT.md').read_text()
+    text=(ROOT/'docs/WINDOWS-CAPABILITY-CONTRACT.md').read_text(encoding='utf-8')
     assert 'fresh scoped confirmation' in text
 
 
 def test_stop_contract_does_not_claim_thread_cancellation():
-    source=(ROOT/'aether/tools/orchestrator.py').read_text()
+    source=(ROOT/'aether/tools/orchestrator.py').read_text(encoding='utf-8')
     assert 'Never report such an action as stopped by timeout.' in source
-    text=(ROOT/'docs/WINDOWS-CAPABILITY-CONTRACT.md').read_text()
+    text=(ROOT/'docs/WINDOWS-CAPABILITY-CONTRACT.md').read_text(encoding='utf-8')
     assert 'Does not guarantee cancellation' in text
 
 
 def test_readme_aether_and_scope_link():
-    source=(ROOT/'windows_agent/README.md').read_text()
+    source=(ROOT/'windows_agent/README.md').read_text(encoding='utf-8')
     assert source.startswith('# AETHER') and 'WINDOWS-CAPABILITY-CONTRACT.md' in source
     assert 'caller-supplied confirmed boolean' in source

@@ -58,7 +58,7 @@ def test_saved_archive_reads_back_without_source_access_or_content_echo(saved, m
     assert not result['extracted'] and not result['source_paths_opened']
     assert seen == [str(path)]
     assert 'fictional practice' not in json.dumps(result) and str(source) not in json.dumps(result)
-    assert path.read_bytes() == before and source.read_text() == 'fictional practice'
+    assert path.read_bytes() == before and source.read_text(encoding='utf-8') == 'fictional practice'
 
 
 def test_snapshot_survives_copy_and_source_change_without_claiming_current_source(tmp_path, saved):

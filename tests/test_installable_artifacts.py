@@ -5,7 +5,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_reviewed_installer_pinned_fresh_folder_and_no_automatic_launch():
-    source = (ROOT / 'scripts/install-aether-reviewed.ps1').read_text()
+    source = (ROOT / 'scripts/install-aether-reviewed.ps1').read_text(encoding='utf-8')
     assert "'__AETHER_BUILD_COMMIT__'" in source
     assert "'^[0-9a-f]{40}$'" in source
     assert 'archive/$commit.zip' in source
@@ -21,7 +21,7 @@ def test_reviewed_installer_pinned_fresh_folder_and_no_automatic_launch():
 
 
 def test_ci_builds_and_uploads_exact_windows_payload_without_running_it():
-    workflow = (ROOT / '.github/workflows/tests.yml').read_text()
+    workflow = (ROOT / '.github/workflows/tests.yml').read_text(encoding='utf-8')
     assert "Replace('__AETHER_BUILD_COMMIT__', $env:GITHUB_SHA)" in workflow
     assert '-InstallerPath' in workflow and '-SelfTest' in workflow
     assert 'dist/AETHER-Setup.exe' in workflow and 'dist/AETHER-Source.zip' in workflow
@@ -34,7 +34,7 @@ def test_ci_builds_and_uploads_exact_windows_payload_without_running_it():
 
 
 def test_binary_guide_is_honest_about_setup_vs_standalone():
-    guide = (ROOT / 'docs/INSTALLABLE-FILES.md').read_text()
+    guide = (ROOT / 'docs/INSTALLABLE-FILES.md').read_text(encoding='utf-8')
     assert 'not a standalone' in guide and 'unsigned' in guide
     assert 'do not bypass unexplained' in guide
     assert 'not an offline installer' in guide and '14 days' in guide
@@ -42,8 +42,8 @@ def test_binary_guide_is_honest_about_setup_vs_standalone():
 
 
 def test_stop_script_targets_only_aether_own_processes():
-    ps1 = (ROOT / 'scripts/stop-aether.ps1').read_text()
-    bat = (ROOT / 'STOP-AETHER.bat').read_text()
+    ps1 = (ROOT / 'scripts/stop-aether.ps1').read_text(encoding='utf-8')
+    bat = (ROOT / 'STOP-AETHER.bat').read_text(encoding='utf-8')
     assert 'SupportsShouldProcess' in ps1 and '-RemoveAutoStart' in ps1
     assert 'AETHER Personal AI' in ps1 and 'app\\.main_enhanced' in ps1 and 'aether_cli' in ps1
     # Identity is always a full path: this install's own interpreter, or its own start script.

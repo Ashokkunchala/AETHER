@@ -143,7 +143,17 @@ def register_incident_review_tools(registry):
                     'properties': {
                         'schema_version': {'type': 'string', 'description': 'Must be aether.incident-evidence.v1.'},
                         'service': {'type': 'string', 'description': 'Service name, at most 120 characters.'},
-                        'evidence': {'type': 'array', 'description': '1-200 records with exactly kind, scope_key, observed_at (ISO with offset), summary, severity.'},
+                        # `items` is mandatory: Gemini answers 400 "items: missing field"
+                        # for any array property that omits it.
+                        'evidence': {'type': 'array', 'description': '1-200 records with exactly kind, scope_key, observed_at (ISO with offset), summary, severity.',
+                                     'items': {'type': 'object',
+                                               'properties': {'kind': {'type': 'string', 'enum': sorted(KINDS), 'description': 'Signal kind.'},
+                                                              'scope_key': {'type': 'string', 'maxLength': 200, 'description': 'Component or resource the signal belongs to.'},
+                                                              'observed_at': {'type': 'string', 'description': 'ISO date-time with seconds and explicit Z/offset.'},
+                                                              'summary': {'type': 'string', 'maxLength': MAX_SUMMARY, 'description': 'Normalized one-line signal text.'},
+                                                              'severity': {'type': 'string', 'enum': sorted(SEVERITIES), 'description': 'Signal severity.'}},
+                                               'required': ['kind', 'scope_key', 'observed_at', 'summary', 'severity'],
+                                               'additionalProperties': False}},
                         'as_of': {'type': 'string', 'description': 'ISO date-time cutoff; evidence must not be newer.'}},
                     'required': ['schema_version', 'service', 'evidence', 'as_of'], 'additionalProperties': False},
         handler=review_incident_evidence, risk=Risk.SAFE, category='devops'))

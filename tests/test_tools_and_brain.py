@@ -33,6 +33,112 @@ def test_every_tool_has_a_json_safe_schema(registry: ToolRegistry) -> None:
         json.dumps(schema)
 
 
+def _walk_types(node, path: str = ""):
+    """Yield (json-path, value) for every ``type`` key in a schema document."""
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key == "type":
+                yield f"{path}.{key}", value
+            yield from _walk_types(value, f"{path}.{key}")
+    elif isinstance(node, list):
+        for index, value in enumerate(node):
+            yield from _walk_types(value, f"{path}[{index}]")
+
+
+def _walk_arrays(node, path: str = ""):
+    """Yield (json-path, node) for every array-typed node in a schema document."""
+    if isinstance(node, dict):
+        if node.get("type") == "array":
+            yield path or "<root>", node
+        for key, value in node.items():
+            yield from _walk_arrays(value, f"{path}.{key}")
+    elif isinstance(node, list):
+        for index, value in enumerate(node):
+            yield from _walk_arrays(value, f"{path}[{index}]")
+
+
+def test_every_tool_schema_is_gemini_compatible(registry: ToolRegistry) -> None:
+    """google.genai only accepts one scalar type per schema node.
+
+    A JSON-Schema union such as ``['string', 'null']`` makes ``types.Tool(...)`` raise
+    ``AttributeError: 'list' object has no attribute 'upper'`` before any request is
+    sent, which fails every ``aether ask`` turn. Optional fields must use
+    ``{'type': 'string', 'nullable': True}`` instead.
+    """
+    from google.genai import types
+
+    schemas = registry.get_tool_schemas()
+    assert schemas
+    for schema in schemas:
+        for path, value in _walk_types(schema.get("parameters") or {}):
+            assert not isinstance(value, list), (
+                f"{schema['name']}{path} uses the union type {value!r}; "
+                "google.genai needs a scalar type plus 'nullable': True"
+            )
+        for path, node in _walk_arrays(schema.get("parameters") or {}):
+            assert isinstance(node.get("items"), dict), (
+                f"{schema['name']}{path} is an array without items; "
+                "Gemini answers 400 'items: missing field'"
+            )
+    # One construction pass proves the whole registry round-trips through the SDK.
+    tool = types.Tool(function_declarations=schemas)
+    assert len(tool.function_declarations) == len(schemas)
+
+
+def test_to_gemini_payload_has_no_keys_the_api_rejects(registry: ToolRegistry) -> None:
+    """The Gemini API 400s on ``additionalProperties`` in any declaration.
+
+    Strip it (and rewrite union types) on the way to the provider while leaving
+    the registry schemas untouched for the OpenAI-compatible path.
+    """
+    from google.genai import types
+
+    from aether.tools.gemini_schema import to_gemini
+
+    schemas = registry.get_tool_schemas()
+    before = json.dumps(schemas, sort_keys=True)
+    normalized = to_gemini(schemas)
+
+    payload = json.dumps(
+        types.Tool(function_declarations=normalized).model_dump(by_alias=True, exclude_none=True)
+    )
+    assert "additionalProperties" not in payload
+    assert "additional_properties" not in payload
+    for schema in normalized:
+        for path, value in _walk_types(schema.get("parameters") or {}):
+            assert not isinstance(value, list), f"{schema['name']}{path} kept a union type"
+
+    # The OpenAI-compatible path still sees the authored JSON-Schema.
+    assert json.dumps(schemas, sort_keys=True) == before
+    assert "additionalProperties" in before
+
+
+def test_to_gemini_rewrites_union_types_and_keeps_nullability() -> None:
+    from aether.tools.gemini_schema import to_gemini
+
+    [schema] = to_gemini(
+        [
+            {
+                "name": "t",
+                "description": "d",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "end": {"type": ["string", "null"], "additionalProperties": False},
+                        "count": {"type": "integer"},
+                    },
+                    "required": ["count"],
+                    "additionalProperties": False,
+                },
+            }
+        ]
+    )
+    properties = schema["parameters"]["properties"]
+    assert properties["end"] == {"type": "string", "nullable": True}
+    assert properties["count"] == {"type": "integer"}
+    assert "additionalProperties" not in schema["parameters"]
+
+
 def test_direct_desktop_action_tools_are_registered(registry: ToolRegistry) -> None:
     open_website = registry.get("open_website")
     open_and_type = registry.get("open_app_and_type")

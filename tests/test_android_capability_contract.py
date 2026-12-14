@@ -18,14 +18,14 @@ def test_native_manifest_permission_baseline_no_broad_access():
 
 
 def test_visible_voice_stops_on_activity_stop_and_dispose():
-    source=(ANDROID/'src/main/java/com/ashok/aether/MainActivity.kt').read_text()
+    source=(ANDROID/'src/main/java/com/ashok/aether/MainActivity.kt').read_text(encoding='utf-8')
     assert 'if (event == Lifecycle.Event.ON_STOP) liveVoiceController.stop()' in source
     assert 'lifecycleOwner.lifecycle.removeObserver(observer)\n            liveVoiceController.stop()' in source
     assert 'Voice captured. Review the transcript, then tap Send.' in source
 
 
 def test_notifications_user_tap_no_background_voice_activation():
-    source=(ANDROID/'src/main/java/com/ashok/aether/ReminderWorker.kt').read_text()
+    source=(ANDROID/'src/main/java/com/ashok/aether/ReminderWorker.kt').read_text(encoding='utf-8')
     assert 'private const val POLL_MINUTES = 15L' in source
     assert 'setRequiredNetworkType(NetworkType.CONNECTED)' in source
     assert 'PendingIntent.getActivity(' in source and 'FLAG_IMMUTABLE' in source
@@ -34,15 +34,15 @@ def test_notifications_user_tap_no_background_voice_activation():
 
 
 def test_contract_lists_requested_gaps_and_no_device_acceptance():
-    text=(ROOT/'docs/ANDROID-CAPABILITY-CONTRACT.md').read_text()
+    text=(ROOT/'docs/ANDROID-CAPABILITY-CONTRACT.md').read_text(encoding='utf-8')
     for phrase in ['No device was connected','targetSdk/compileSdk 35','not device testing','Wake word/background voice','Calls','SMS','Contacts','Camera/gallery','Calendar','Location reminders','Clipboard','Battery/storage/network','Voice notes','GitHub failure','not an exact alarm','not normal-app capabilities','laptop-side command authority separate','not promised on-device/offline','January 27, 2027']:
         assert phrase in text
-    gradle=(ANDROID/'build.gradle.kts').read_text()
+    gradle=(ANDROID/'build.gradle.kts').read_text(encoding='utf-8')
     assert 'minSdk = 26' in gradle and 'targetSdk = 35' in gradle and 'compileSdk = 35' in gradle
 
 
 def test_readme_no_stale_memory_editing_absence():
-    text=(ROOT/'android/README.md').read_text()
+    text=(ROOT/'android/README.md').read_text(encoding='utf-8')
     assert 'ANDROID-CAPABILITY-CONTRACT.md' in text
     assert 'Memory editing, workout tracking and background data sync are not implemented' not in text
     assert 'Memory add/list/delete UI exists' in text

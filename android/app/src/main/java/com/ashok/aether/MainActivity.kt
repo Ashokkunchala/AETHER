@@ -255,7 +255,7 @@ private fun CommandCentreScreen() {
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) launchSpeech(speechLauncher, language) { voiceBusy = it }
+        if (granted) launchSpeech(speechLauncher, language, reply) { voiceBusy = it }
         else status = "Microphone permission was denied. You can still type."
     }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -286,7 +286,7 @@ private fun CommandCentreScreen() {
             onWake = {
                 wakePhraseEnabled = false
                 wakePhraseStatus = "\"Hey Aether\" heard. Opening voice capture; review the transcript before sending."
-                launchSpeech(speechLauncher, language) { voiceBusy = it }
+                launchSpeech(speechLauncher, language, reply) { voiceBusy = it }
             },
             onStatus = { wakePhraseStatus = it },
         )
@@ -334,8 +334,15 @@ private fun CommandCentreScreen() {
     }
     LaunchedEffect(reply) {
         if (!reply.startsWith("Connect to your private")) {
-            tts.language = Locale.getDefault().let { locale ->
-                if (language == "te") Locale("te", "IN") else Locale("en", "IN")
+            // Telugu/English only. Under "auto" (the default) follow the script of
+            // the reply instead of always falling back to English, but only ask for
+            // a Telugu voice the device actually has - otherwise speak() fails with
+            // LANG_NOT_SUPPORTED and the reply is silently never spoken.
+            val wanted = Locale.forLanguageTag(SpeechLocale.forLanguage(language, reply))
+            tts.language = if (tts.isLanguageAvailable(wanted) >= TextToSpeech.LANG_AVAILABLE) {
+                wanted
+            } else {
+                Locale.forLanguageTag(SpeechLocale.ENGLISH)
             }
             tts.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "aether-reply")
         }
@@ -674,7 +681,7 @@ private fun CommandCentreScreen() {
                     if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
                         android.content.pm.PackageManager.PERMISSION_GRANTED
                     ) {
-                        launchSpeech(speechLauncher, language) { voiceBusy = it }
+                        launchSpeech(speechLauncher, language, reply) { voiceBusy = it }
                     } else {
                         permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                     }
@@ -1095,12 +1102,16 @@ private fun CommandCentreScreen() {
 private fun launchSpeech(
     launcher: androidx.activity.result.ActivityResultLauncher<Intent>,
     language: String,
+    // Before setBusy so the trailing-lambda call sites keep working.
+    sample: String = "",
     setBusy: (Boolean) -> Unit
 ) {
     try {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (language == "te") "te-IN" else "en-IN")
+            // Telugu/English only; "auto" follows Telugu script in the latest reply
+            // so mic capture is never silently English-only.
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, SpeechLocale.forLanguage(language, sample))
             putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to AETHER")
         }
         setBusy(true)

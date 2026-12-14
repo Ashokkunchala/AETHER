@@ -3,9 +3,9 @@ from pathlib import Path
 
 import pytest
 
-from app.personality import mode_instruction
 from aether.personality_modes import MODES, ModeStore, overlay_for
 from aether.tools.registry import Risk, Tool, ToolRegistry
+from app.personality import mode_instruction
 
 REQUIRED = {'personal', 'friend', 'mentor', 'devops', 'developer', 'research', 'system_admin', 'security', 'fitness', 'emergency'}
 
