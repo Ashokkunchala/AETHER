@@ -40,3 +40,6 @@ android/keystore.properties
 *.keystore
 *.jks
 android/.kotlin/
+
+# Built APK artifacts are published as release downloads, never committed
+*.apk
