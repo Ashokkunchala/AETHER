@@ -191,7 +191,8 @@ jobs:
         with:
           node-version: "20"
       - name: Unit-test extension dispatcher, command parser and content script
-        run: node --test "chrome_extension/tests/*.test.mjs"
+        # Unquoted so the shell expands the glob: node 20 does not expand patterns itself.
+        run: node --test chrome_extension/tests/*.test.mjs
 
 
   android-build:

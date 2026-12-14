@@ -6,7 +6,21 @@ chrome_client entry point is stubbed at the module boundary.
 """
 from __future__ import annotations
 
+import os
+import sys
+
 import pytest
+
+# pyautogui reads $DISPLAY at import time, and aether.core.aether_unified pulls
+# it in. On a headless runner that raises KeyError during collection and fails
+# the whole run, so skip this module there instead of pretending it can run.
+if sys.platform.startswith("linux") and not (
+    os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")
+):
+    pytest.skip(
+        "needs a display: pyautogui reads $DISPLAY at import time",
+        allow_module_level=True,
+    )
 
 from aether.chrome_control import ChromeError
 from aether.core.aether_unified import AETHERUnified
