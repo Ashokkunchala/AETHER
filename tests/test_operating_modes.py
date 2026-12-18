@@ -1,5 +1,4 @@
 import asyncio
-from pathlib import Path
 
 import pytest
 
@@ -27,26 +26,6 @@ def test_operating_modes_persist_but_never_bypass_execution_confirmation(mode, t
     registry.register(Tool(name='critical', description='test', parameters={}, handler=lambda: called.append(True), risk=Risk.HIGH))
     assert not asyncio.run(registry.execute('critical', auto_approve=True)).ok
     assert not called
-
-
-def test_web_selector_exposes_every_requested_mode_without_removing_legacy_options():
-    from html.parser import HTMLParser
-    class Options(HTMLParser):
-        in_modes = False
-        options = []
-        def handle_starttag(self, tag, attrs):
-            attrs = dict(attrs)
-            if tag == 'select' and attrs.get('id') == 'personalityMode':
-                self.in_modes = True
-            if tag == 'option' and self.in_modes:
-                self.options.append(attrs['value'])
-        def handle_endtag(self, tag):
-            if tag == 'select':
-                self.in_modes = False
-    parser = Options()
-    parser.feed((Path(__file__).parents[1] / 'app/static/index.html').read_text(encoding='utf-8'))
-    assert REQUIRED <= set(parser.options)
-    assert set(parser.options) == set(MODES)
 
 
 def test_emergency_mode_makes_no_dispatch_or_tool_access_claim():

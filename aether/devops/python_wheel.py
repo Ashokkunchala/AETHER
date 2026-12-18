@@ -108,7 +108,14 @@ def preview_python_wheel(project: str, output: str, timeout: int = 120):
 
 
 def _identity(info):
-    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+    # On Windows path stats report creation time in st_ctime while handle stats
+    # report change time; st_birthtime_ns is consistent across both APIs.
+    changed = (
+        getattr(info, "st_birthtime_ns", info.st_ctime_ns)
+        if os.name == "nt"
+        else info.st_ctime_ns
+    )
+    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, changed)
 
 
 def _artifact(root, target):

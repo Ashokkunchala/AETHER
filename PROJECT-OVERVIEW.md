@@ -9,10 +9,9 @@
 ## Core Architecture
 
 ### Multi-Platform Components
-- **Windows**: Installer-based setup with backend + browser UI + terminal assistant
+- **Windows**: Installer-based setup with a global `aether` terminal command (floating robot, streamed chat, live voice call)
 - **Android**: Native Kotlin/Jetpack Compose with HTTPS encryption
-- **Web**: Browser-based chat interface with Live Voice support
-- **Backend**: Python FastAPI with Gemini/OpenRouter/Groq providers
+- **API backend**: Python FastAPI with Gemini/OpenRouter/Groq providers for Android/remote clients (no browser UI)
 
 ### AI Core Capabilities
 - **Natural-language understanding** with multi-step planning
@@ -60,12 +59,11 @@ All core local components and persistent data APIs are operational:
 ### Real-time Voice & Interface (Milestone 1B)
 **Status: Complete**
 
-- ✅ **Browser Live Voice panel** with PCM streaming
+- ✅ **Backend Live Voice broker** with PCM streaming
 - ✅ **WebSocket authentication** with ticket-based access
-- ✅ **AudioWorklet capture** with bounded PCM blocks
+- ✅ **Android native voice** with explicit controls and bounded PCM blocks
 - ✅ **Session limits** (duration, audio budget, concurrency)
-- ✅ **Android native voice** with explicit controls
-- ✅ **Browser transcript** display and error recovery
+- ✅ **Transcript** display and error recovery on clients
 
 ### Agent Orchestration
 **Status: Complete**
@@ -82,10 +80,10 @@ All core local components and persistent data APIs are operational:
 | Feature | Status | Key Details |
 |---------|--------|-------------|
 | **Gemini Chat Backend** | Implemented | Bearer token required; streaming available |
-| **Voice-First Browser UI** | Implemented | Orb interface with visual states |
+| **Global terminal command** | Implemented | `aether` launcher on PATH; terminal-only UI |
+| **Floating robot terminal** | Implemented | Live laptop gauges, clock, status line |
 | **Terminal Voice Input** | Implemented | Single utterance capture |
-| **Browser Speech I/O** | Implemented | User-initiated with review |
-| **Real-time Voice** | Implemented | Gemini Live with session limits |
+| **Real-time Voice** | Implemented | Gemini Live call via `aether call` or robot `v` |
 | **Indian English/Telugu** | Implemented | Dual-language support |
 
 ### Personal Assistant Features
@@ -184,16 +182,12 @@ Content-Type: application/json
 - **Networking**: HTTPS with certificate pinning
 - **Background**: WorkManager for notifications
 
-### Web (Browser)
-- **Frontend**: Responsive HTML/CSS/JS
-- **Voice**: AudioWorklet for real-time processing
-- **Authentication**: Session tokens
-- **Storage**: Local storage for preferences
-
-### Desktop Terminal
+### Terminal (Windows)
 - **UI**: Floating robot with live laptop gauges and an on-demand voice call
-- **Tools**: 137 typed tools across 20 categories
+- **Chat**: Streamed `aether ask` REPL plus authenticated `aether chat` backend client
+- **Tools**: Typed, risk-graded tool registry with per-tool confirmation
 - **Control**: Windows/Android device management
+- **No browser UI**: removed in the terminal-only release; `/`, `/dashboard`, `/life` and `/static/*` return 404
 
 ## Development Workflow
 

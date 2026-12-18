@@ -350,7 +350,7 @@ ACTIONS: dict[str, ActionSpec] = {
     spec.name: spec
     for spec in (
         ActionSpec('ping', Risk.SAFE, 'Liveness check of the extension bridge.', _v_noop),
-        ActionSpec('list_tabs', Risk.LOW, 'List all open tabs (id, url, title, window).', _v_noop),
+        ActionSpec('list_tabs', Risk.LOW, 'List all open tabs (id, url, title, window; works on chrome:// tabs too).', _v_noop),
         ActionSpec('get_active_tab', Risk.LOW, 'Read the active tab of the focused window.', _v_noop),
         ActionSpec('create_tab', Risk.LOW, 'Open a new http/https tab.', _v_create_tab),
         ActionSpec('activate_tab', Risk.LOW, 'Focus an existing tab by id.', _v_tab_id_required),
@@ -365,7 +365,7 @@ ACTIONS: dict[str, ActionSpec] = {
         ActionSpec('click', Risk.LOW, 'Click an element by uid/selector (sensitive targets need approval).', _v_click),
         ActionSpec('scroll', Risk.LOW, 'Scroll the page in a direction.', _v_scroll),
         ActionSpec('wait_ready', Risk.LOW, 'Wait until the page reaches a ready state.', _v_wait_ready),
-        ActionSpec('read_tabs', Risk.LOW, 'Read bounded page summaries for up to 10 tabs.', _v_read_tabs),
+        ActionSpec('read_tabs', Risk.LOW, 'Read page text/DOM from up to 10 tabs (http/https pages only; use list_tabs for tab titles/URLs).', _v_read_tabs),
         ActionSpec('screenshot', Risk.LOW, 'Capture the active tab viewport to a local file.', _v_screenshot),
         # Typing into pages and changing selections are MEDIUM (explicit approval).
         ActionSpec('fill_form', Risk.MEDIUM, 'Type into safe text fields (requires approval).', _v_fill),

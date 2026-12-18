@@ -86,15 +86,20 @@ def test_chat_endpoint_rejects_unsupported_language(monkeypatch, language):
 
 @pytest.mark.parametrize("language", ["auto", "en", "te"])
 def test_chat_endpoint_accepts_supported_language(monkeypatch, language):
-    """Validation passes; the request fails later only for missing provider config."""
+    """Validation passes and the provider call is stubbed so the test stays offline."""
     monkeypatch.setenv("AETHER_API_TOKEN", TOKEN)
+    monkeypatch.setattr(
+        "app.main.complete_chat",
+        lambda *args, **kwargs: ("stub-model", "hello"),
+    )
     with TestClient(app) as client:
         response = client.post(
             "/api/chat",
             headers=AUTH,
             json={"message": "hello", "language": language},
         )
-    assert response.status_code != 422
+    assert response.status_code == 200
+    assert response.json()["language"] == language
 
 
 # ---------------------------------------------------------------------------
@@ -254,41 +259,6 @@ def test_latin_wake_word_matches_only_the_aether_form(text, expected):
     from app.personality import LATIN_WAKE_WORD
 
     assert bool(LATIN_WAKE_WORD.search(text)) is expected
-
-
-# ---------------------------------------------------------------------------
-# Browser UI: the language select, dictation locale and wake word
-# ---------------------------------------------------------------------------
-def test_browser_ui_uses_the_shared_language_policy():
-    from pathlib import Path
-
-    source = (Path(__file__).resolve().parents[1] / "app" / "static" / "index.html").read_text(
-        encoding="utf-8"
-    )
-    # The wake word must follow the Language select instead of a hardcoded en-IN.
-    assert 'rec.lang="en-IN"' not in source
-    assert "rec.lang=wakeLocale()" in source
-    assert "function wakeLocale()" in source
-    # Dictation and TTS must both resolve "auto" from Telugu script.
-    assert "function speechLocale()" in source
-    assert "function ttsLocale(text)" in source
-    assert "u.lang=ttsLocale(text);" in source
-    # Still only three languages in the picker.
-    for code in ('value="auto"', 'value="en"', 'value="te"'):
-        assert code in source
-    assert 'value="hi"' not in source
-    assert 'value="fr"' not in source
-
-
-def test_note_dictation_offers_only_english_and_telugu():
-    from pathlib import Path
-
-    root = Path(__file__).resolve().parents[1]
-    js = (root / "app" / "static" / "note-dictation.js").read_text(encoding="utf-8")
-    html = (root / "app" / "static" / "life-manager.html").read_text(encoding="utf-8")
-    assert "const DICTATION_LANGUAGES = ['en-IN', 'te-IN']" in js
-    assert "hi-IN" not in html
-    assert "en-US" not in html
 
 
 # ---------------------------------------------------------------------------

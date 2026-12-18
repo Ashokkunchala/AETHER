@@ -9,7 +9,7 @@ $RepoRoot = (Get-Location).Path
 $EnvExample = Join-Path $RepoRoot ".env.example"
 $EnvFile = Join-Path $RepoRoot ".env"
 $SetupScript = Join-Path $RepoRoot "scripts\setup-windows.ps1"
-$StartScript = Join-Path $RepoRoot "scripts\start-windows.ps1"
+$StartScript = Join-Path $RepoRoot "scripts\start-aether-terminal.ps1"
 
 function Write-Step([string]$Message) {
     Write-Host ""
@@ -100,7 +100,7 @@ $checks = @(
     @{ Name = "API token is at least 32 characters"; Pass = ($apiTokenMatch.Success -and $apiTokenMatch.Groups[1].Value.Trim().Length -ge 32) },
     @{ Name = "Secret key is at least 32 characters"; Pass = ($secretMatch.Success -and $secretMatch.Groups[1].Value.Trim().Length -ge 32) },
     @{ Name = "Agent token is at least 32 characters"; Pass = ($agentTokenMatch.Success -and $agentTokenMatch.Groups[1].Value.Trim().Length -ge 32) },
-    @{ Name = "Voice backend and Windows start script exist"; Pass = ((Test-Path (Join-Path $RepoRoot "app\live_voice.py")) -and (Test-Path $StartScript)) }
+    @{ Name = "Voice backend and terminal start script exist"; Pass = ((Test-Path (Join-Path $RepoRoot "app\live_voice.py")) -and (Test-Path $StartScript)) }
 )
 $failed = $false
 foreach ($check in $checks) {
@@ -173,7 +173,7 @@ if ($shouldInstall) {
 Write-Step "Setup complete"
 Write-Host "Voice profile: Charon"
 Write-Host "Configured model: gemini-3.8-live. Confirm that this model ID is currently available to your Gemini API project."
-Write-Host "Next: run .\scripts\start-windows.ps1, open http://127.0.0.1:8000, enter AETHER_API_TOKEN from .env, and click Start Live Voice."
+Write-Host "Next: open a new terminal and run: aether (or .\scripts\start-aether-terminal.ps1), then press v in the robot or run 'aether call' for a live voice call."
 Write-Host "Do not share or commit .env. These checks do not prove live API connectivity or audible playback."
 
 if ($StartAfterSetup) {

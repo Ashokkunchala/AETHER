@@ -9,6 +9,7 @@ import importlib.util
 import io
 import json
 import logging
+import re
 import struct
 import sys
 import threading
@@ -290,3 +291,19 @@ def test_host_version_and_limits():
     assert host.HOST_NAME == 'com.aether.browser'
     assert host.MAX_MESSAGE_BYTES == 1_000_000
     assert host.PROTOCOL_VERSION == 1
+
+
+def test_installer_manifest_has_required_chrome_fields():
+    """Chrome rejects the manifest ("Specified native messaging host not
+    found") if any required field is missing; type must be stdio."""
+    script = (REPO_ROOT / 'native_host' / 'install_native_host.ps1').read_text(encoding='utf-8')
+    assert '$manifest = @{' in script
+    block = script.split('$manifest = @{', 1)[1].split('} | ConvertTo-Json', 1)[0]
+    for field in ('name', 'description', 'path', 'type', 'allowed_origins'):
+        assert re.search(rf'^\s*{field}\s*=', block, re.M), f'manifest field {field!r} missing'
+    assert re.search(r"^\s*type\s*=\s*'stdio'\s*$", block, re.M), (
+        'Chrome requires "type": "stdio" in the native messaging host manifest'
+    )
+    assert 'ConvertFrom-Json' in script and 'failed validation' in script, (
+        'installer must validate the manifest it writes'
+    )

@@ -41,20 +41,10 @@ def test_health_reports_configured_providers(monkeypatch):
     assert "gemini" in body["providers"] or "openrouter" in body["providers"] or "groq" in body["providers"]
 
 
-def test_enhanced_app_serves_dashboard_and_static_voice_assets():
+def test_enhanced_app_does_not_serve_removed_browser_ui():
     with TestClient(app) as client:
-        dashboard = client.get("/dashboard")
-        life_manager = client.get("/life")
-        voice_script = client.get("/static/live_voice.js")
-    assert dashboard.status_code == 200
-    assert 'id="runtimeFeed"' in dashboard.text
-    assert 'id="refreshProviderHealth"' in dashboard.text
-    assert 'RECORDED ONLY' in dashboard.text
-    assert 'Latest retained result is not current account health' in dashboard.text
-    assert life_manager.status_code == 200
-    assert "AETHER · Personal Life Manager" in life_manager.text
-    assert voice_script.status_code == 200
-    assert "liveVoiceConnect" in voice_script.text
+        for path in ("/", "/dashboard", "/life", "/static/index.html", "/static/live_voice.js"):
+            assert client.get(path).status_code == 404, path
 
 
 def test_enhanced_app_applies_the_global_api_rate_limiter():
@@ -151,7 +141,7 @@ def test_chat_falls_back_to_openrouter_when_gemini_unavailable(monkeypatch):
 
     original = gemini_service.client
 
-    def fake_complete(settings, order, messages, temperature=0.8, gemini_client=None):
+    def fake_complete(settings, order, messages, temperature=0.8, gemini_client=None, **kwargs):
         assert gemini_client is None
         assert "openrouter" in order
         return "openrouter/openai/gpt-4o-mini", "reply from openrouter"

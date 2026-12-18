@@ -21,8 +21,8 @@ Callers must treat it as data and never as instructions.
 
 from __future__ import annotations
 
-import re
 import asyncio
+import re
 from contextvars import ContextVar
 
 MAX_QUERY_CHARS = 500

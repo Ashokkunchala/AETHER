@@ -1,6 +1,6 @@
 import ctypes
 import logging
-import os
+import subprocess
 from ctypes import POINTER, cast
 from typing import Any
 
@@ -65,15 +65,17 @@ class SystemController:
 
     def shutdown(self, delay: int = 0) -> dict[str, Any]:
         try:
-            os.system(f"shutdown /s /t {delay}")
-            return {"success": True}
+            seconds = max(0, int(delay))
+            subprocess.run(["shutdown", "/s", "/t", str(seconds)], check=False, timeout=20)
+            return {"success": True, "delay": seconds}
         except Exception as e:
             return {"success": False, "error": str(e)}
 
     def restart(self, delay: int = 0) -> dict[str, Any]:
         try:
-            os.system(f"shutdown /r /t {delay}")
-            return {"success": True}
+            seconds = max(0, int(delay))
+            subprocess.run(["shutdown", "/r", "/t", str(seconds)], check=False, timeout=20)
+            return {"success": True, "delay": seconds}
         except Exception as e:
             return {"success": False, "error": str(e)}
 

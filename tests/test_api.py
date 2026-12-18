@@ -19,20 +19,10 @@ def test_health():
     assert response.json()["status"] == "ok"
 
 
-def test_home_serves_interface():
+def test_browser_ui_routes_are_removed():
     with TestClient(app) as client:
-        response = client.get("/")
-    assert response.status_code == 200
-    assert "AETHER Command Center" in response.text
-    assert "Speak" in response.text
-    assert 'id="deviceToken"' in response.text
-
-
-def test_static_live_voice_script_is_served():
-    with TestClient(app) as client:
-        response = client.get("/static/live_voice.js")
-    assert response.status_code == 200
-    assert "liveVoiceConnect" in response.text
+        for path in ("/", "/dashboard", "/life", "/static/index.html", "/static/live_voice.js"):
+            assert client.get(path).status_code == 404, path
 
 
 def test_performance_endpoint_reports_aggregate_network_counters(monkeypatch):
@@ -311,7 +301,7 @@ def test_chat_history_reaches_openai_provider_with_assistant_role(monkeypatch):
     monkeypatch.setenv("AETHER_API_TOKEN", TOKEN)
     captured = {}
 
-    def fake_chat(settings, provider, messages, temperature=0.8, gemini_client=None):
+    def fake_chat(settings, provider, messages, temperature=0.8, gemini_client=None, **kwargs):
         captured["provider"] = provider
         captured["messages"] = messages
         return "openrouter/openai/gpt-4o-mini", "openai reply"

@@ -47,12 +47,13 @@ AETHER Side Panel ──sendMessage──► background.js (executor)
 | Action | Risk | Notes |
 |---|---|---|
 | `ping` | safe | Liveness |
-| `list_tabs`, `get_active_tab`, `get_page_info` | low | Read-only |
+| `list_tabs` | low | Tab metadata only: `id`, `url`, `title`, `windowId` for every open tab. Needs no content script and works on `chrome://` tabs — use it for "list my tabs" |
+| `get_active_tab`, `get_page_info` | low | Read-only; `get_active_tab` is metadata, `get_page_info` reads page text/DOM via the content script (auto-injected on first use in an existing http/https tab) |
 | `create_tab`, `activate_tab`, `navigate`, `go_back`, `go_forward`, `reload` | low | http/https only; unknown fields rejected |
 | `find_elements` | low | Visible/enabled interactive elements, `data-aether-uid` assigned, cap 50 |
 | `click` | low | By uid/selector. Content script re-checks the label against a danger pattern (buy/pay/delete/send/…); a match raises a real approval mid-flight, then re-dispatches with `approved:true`. Clients cannot send `approved` themselves |
 | `scroll`, `wait_ready` | low | Window scroll (direction/amount); bounded readiness wait (0.5–15 s) |
-| `read_tabs` | low | Bounded page summaries for up to 10 tabs; per-tab errors reported, not fatal |
+| `read_tabs` | low | Bounded page summaries for up to 10 http/https tabs; per-tab errors are reported (not fatal) and include the tab `url`/`title` when available. Missing content scripts in tabs opened before the extension loaded are injected on demand via `chrome.scripting.executeScript` (one retry). Restricted pages (`chrome://…`) are never injected and return `CONTENT_UNAVAILABLE` with a "restricted browser page" message — use `list_tabs` for those tabs' title/URL |
 | `screenshot` | low | Active-viewport capture, JPEG-compressed in the service worker, saved to `~/.aether/browser-screenshots/` (override: `AETHER_SCREENSHOT_OUTPUT`); ≤ 4 MB, image data never returned to callers |
 | `fill_form`, `select_option` | **medium** | Explicit approval. Fill mirrors `profile_browser.FORBIDDEN_NAME` (password/OTP/token/SSN/… refused in-page), safe text input types only, ≤ 10 fields × 2 000 chars |
 | `close_tab` | **medium** | Explicit approval (side panel prompt / `decision` API) |
@@ -71,7 +72,10 @@ auto-approve; approvals are single-use, TTL-bound (120 s) and scope-hashed in
   `chrome-extension://lkdkkobmdaklkfdpoahfnfbkommbicpi/`; Chrome refuses any
   other extension. The private signing key lives outside the repo
   (`~/.aether/extension-signing-key.pem`) and is never committed. The manifest
-  declares `nativeMessaging` (required by `connectNative`).
+  declares `nativeMessaging` (required by `connectNative`) and `scripting`
+  (on-demand injection of `content.js` only, and only into `http`/`https`
+  tabs — never into `chrome://` pages). `content.js` guards against
+  double-injection so a second message listener is never registered.
 - **Service-worker sender validation.** `background.js` accepts `aether_ui` /
   `aether_state` messages only when `sender.id` matches the extension **and**
   `sender.url` starts with `chrome-extension://<our id>/` — content scripts
@@ -119,6 +123,18 @@ Uninstall the host (extension can remain):
 ```powershell
 .\native_host\install_native_host.ps1 -Uninstall
 ```
+
+## Troubleshooting
+
+| Symptom (`background.js` console) | Cause / fix |
+|---|---|
+| `bridge lost: Specified native messaging host not found.` | The host is unregistered or the manifest is invalid. Chrome requires all of `name`, `description`, `path`, `type` (`"stdio"`), and `allowed_origins`; the installer validates the written manifest. Re-run `.\native_host\install_native_host.ps1`, then restart Chrome (or reload the extension in `chrome://extensions`). Registration is `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.aether.browser` → `%LOCALAPPDATA%\AETHER\native-host\com.aether.browser.json`, pinned to extension ID `lkdkkobmdaklkfdpoahfnfbkommbicpi` |
+| `bridge lost: Access to the specified native messaging host is forbidden.` | The loaded extension ID differs from `allowed_origins`. Load `chrome_extension\` with its pinned `key` (the ID above), or re-run the installer with the matching `-ExtensionId` |
+| Host starts but cannot reach the backend | Only one bridge may be connected at a time (a second connection gets HTTP 403 / WS close 4409). Run `python native_host\aether_native_host.py --check`; confirm the backend is on `127.0.0.1:8000` and `AETHER_API_TOKEN` matches `.env` |
+| Check live connection | `GET /api/chrome/status` with the bearer token reports `bridge_connected: true/false` |
+| `CONTENT_UNAVAILABLE` with "restricted browser page cannot be read…" | The tab is a browser-internal page (`chrome://…`, Chrome Web Store, `view-source:`). Chrome never runs content scripts there — read its title/URL with `list_tabs` instead |
+| `CONTENT_UNAVAILABLE` on a normal http/https tab | First use in a tab opened before the extension loaded: the dispatcher injects `content.js` via `chrome.scripting.executeScript` and retries once. If it still fails, reload the tab; if injection is rejected, reload the extension in `chrome://extensions` so the `scripting` permission takes effect |
+| Asked "list my tabs" but AETHER used `read_tabs` and reported unreadable pages | The voice tool now says to use `list_tabs` for tab listing and `read_tabs`/`get_page_info` for page content. Restart the voice session (`aether call`/terminal voice) to reload tool declarations. After updating `manifest.json`, reload the extension at `chrome://extensions` |
 
 ## HTTP API (Bearer `AETHER_API_TOKEN`)
 

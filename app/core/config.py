@@ -1,7 +1,12 @@
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Resolve repo-relative files against the checkout, not the caller's working
+# directory, so the global `aether` command works from any folder.
+_PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
@@ -50,6 +55,12 @@ class Settings(BaseSettings):
     rate_limit_enabled: bool = True
     rate_limit_default: str = "100/minute"
 
+    # AI usage metering and daily cost budget (USD estimates; see app/usage.py)
+    usage_metering_enabled: bool = True
+    usage_budget_daily_usd: float = Field(default=0.0, ge=0)  # 0 disables enforcement
+    usage_budget_mode: str = Field(default="warn", pattern="^(off|warn|block)$")
+    usage_retention_days: int = Field(default=90, ge=1, le=3650)
+
     # Features
     enable_server_history: bool = False
     enable_memory_suggestions: bool = False
@@ -60,7 +71,7 @@ class Settings(BaseSettings):
     research_timeout: int = 10
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=str(_PROJECT_ROOT / ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
         hide_input_in_errors=True,
@@ -75,6 +86,16 @@ class Settings(BaseSettings):
     def native_credentials(cls, value, info):
         from aether.secret_store import secret
         return secret(info.field_name.upper(), value)
+
+    @field_validator('aether_db_path')
+    @classmethod
+    def resolve_db_path(cls, v: str) -> str:
+        if not v or v == ":memory:" or v.startswith("file:"):
+            return v
+        path = Path(v).expanduser()
+        if not path.is_absolute():
+            path = _PROJECT_ROOT / path
+        return str(path)
 
     @field_validator('aether_api_token')
     @classmethod

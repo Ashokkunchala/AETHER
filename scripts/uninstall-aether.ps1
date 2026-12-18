@@ -9,7 +9,8 @@
       2. The per-user Startup shortcut AETHER.lnk (created by scripts/install-aether-startup.ps1).
       3. The install directory %LOCALAPPDATA%\Programs\AETHER, when -RemoveFiles
          is passed (a copy of .env is preserved next to the removal as .env.removed-<timestamp>
-         unless -PurgeData is also passed).
+         unless -PurgeData is also passed). This also removes the global `aether`
+         launcher directory from the per-user PATH.
 
     It never touches the source checkout you may have cloned yourself, never runs as
     administrator, and never deletes anything outside the paths listed above.
@@ -116,6 +117,22 @@ if (-not $RemoveFiles) {
             }
         }
 
+        # Remove the global terminal launcher and its PATH entry before deleting files.
+        $terminalInstaller = Join-Path $InstallRoot "scripts\install-aether-terminal.ps1"
+        if (Test-Path -LiteralPath $terminalInstaller -PathType Leaf) {
+            & $terminalInstaller -Remove
+        }
+        $binDir = Join-Path $InstallRoot "bin"
+        $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+        if (-not [string]::IsNullOrWhiteSpace($userPath)) {
+            $entries = @($userPath -split ';' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+            $kept = @($entries | Where-Object { -not [string]::Equals($_.Trim().TrimEnd('\'), $binDir.TrimEnd('\'), [System.StringComparison]::OrdinalIgnoreCase) })
+            if ($kept.Count -ne $entries.Count) {
+                [Environment]::SetEnvironmentVariable("Path", ($kept -join ';'), "User")
+                Write-Host "Removed $binDir from the per-user PATH." -ForegroundColor Green
+            }
+        }
+
         Remove-Item -LiteralPath $InstallRoot -Recurse -Force
         Write-Host "Removed install directory: $InstallRoot" -ForegroundColor Green
         $removedAny = $true
@@ -130,4 +147,4 @@ if ($WhatIfPreference) {
 } else {
     Write-Host "Nothing to remove." -ForegroundColor Yellow
 }
-Write-Host "Your cloned source checkout and global Python packages were not touched." -ForegroundColor DarkGray
+Write-Host "Your cloned source checkout, global Python packages, and unrelated PATH entries were not touched." -ForegroundColor DarkGray

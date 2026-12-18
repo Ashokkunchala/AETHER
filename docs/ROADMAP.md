@@ -7,14 +7,14 @@ Status labels describe code in the repository, not a claim that a feature has be
 - [x] Gemini API integration using a server-side environment variable
 - [x] Adaptive personality and English/Telugu instructions
 - [x] Request validation and bounded conversation context
-- [x] Responsive browser chat UI
-- [x] Browser speech input/output where supported
+- [x] Terminal-first chat (global `aether` command; the browser UI was removed)
+- [x] Terminal voice call and streamed terminal responses
 - [x] Opt-in local chat history and a local task checklist
 - [x] Windows setup/start scripts and troubleshooting guide
 - [x] GitHub Actions test workflow and initial test suite
 - [ ] Verify clean installation and automated tests on a real Windows machine
 - [ ] Verify live Gemini API call with the user's own key
-- [x] Add streamed browser responses and a stop control; live-key/device verification remains pending
+- [x] Add streamed terminal responses and a stop control; live-key/device verification remains pending
 
 ## Phase 2 — Voice and personal memory
 - Voice activity states, stop-speaking button, and improved language selection.

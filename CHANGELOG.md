@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-18 - terminal-only UI and global `aether` command
+
+- Removed the browser UI (`app/static/*` and the `/`, `/dashboard`, `/life`, `/static/*` routes) from both FastAPI apps and dropped the static package-data; the HTTP/WebSocket APIs remain for Android/remote clients, and removed UI paths now return 404.
+- Added `scripts/install-aether-terminal.ps1`, which writes `aether.cmd` (PowerShell/CMD) and a POSIX `aether` launcher (Git Bash) into `%LOCALAPPDATA%\Programs\AETHER\bin`, prepends that directory to the per-user PATH without `setx`, supports `-Remove`, and verifies the launcher with `--help`.
+- `setup-windows.ps1`, `INSTALL-AETHER.ps1`, `INSTALL_AETHER.bat`, `START-AETHER.bat`, the sign-in/session launcher, live-voice setup, and uninstall now install or manage the global terminal command and open the terminal assistant instead of a browser or the optional HTTP backend. `start-windows.ps1` remains as the loopback API backend launcher for remote/mobile clients.
+- Anchored `Settings` env-file loading and relative `AETHER_DB_PATH`, plus core memory and wake-word model paths, to the repository root so the global command behaves the same from any working directory.
+- Removed or trimmed browser-UI tests and added source-only and API tests for removed routes, the global launcher, terminal-first startup wiring, uninstall cleanup, and repo-root path anchoring.
+- Fixed the Windows wheel artifact recheck in `aether/devops/python_wheel.py`: `st_ctime_ns` means creation time in path stats but change time in handle stats, so identity now uses `st_birthtime_ns` on Windows; the wheel test now separates creation and write timestamps.
+
+## 2026-12-17 - local AI usage metering and daily budget
+
+- Added a local-only AI usage ledger (`app/usage.py`, migration `0002_usage_events`) that records provider, model, token counts, estimated list-price cost, source label and an `estimated` flag for every metered AI call; no prompt or completion text is stored. Unknown models are counted as unpriced rather than assigned invented costs, and `/metrics` exports aggregate `aether_usage_*` series.
+- Added `USAGE_METERING_ENABLED`, `USAGE_BUDGET_DAILY_USD`, `USAGE_BUDGET_MODE` (`off|warn|block`, reset 00:00 UTC) and `USAGE_RETENTION_DAYS`, plus authenticated `/api/usage/summary`, `/api/usage/budget` and `/api/usage/events` endpoints. Budget mode `block` returns HTTP 429 with `Retry-After` before provider calls in chat, coach, life-plan, Gmail summarize and local brain turns; metering failures never break a request.
+- Hardened `aether/control/system_controller.py` shutdown/restart to use `subprocess.run` with an argv list and clamped integer delay instead of shell interpolation; fixed UTF-8 reading of `app/static/index.html` in tests and an import-order lint error in `aether/google_tools.py`.
+- Added 12 focused tests covering storage-failure tolerance, negative-token clamping, budget messages, brain Gemini/OpenAI usage recording (including estimation fallback), brain budget refusal and Gmail summarize budget/source handling.
+
 ## 2026-11-18 - event-triggered read-only plans
 
 - Added `trigger_configure`, `trigger_rules` and `trigger_delete`: opt-in rules that watch the bounded local runtime-event history and run a saved read-only plan when a new event matches the category (plus optional exact action/tool filters). Rules are created disabled, checked roughly once a minute by the existing backend scheduler, and bounded to 20 rules with per-rule cooldowns of 300-86400 seconds.

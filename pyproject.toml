@@ -108,6 +108,3 @@ where = ["."]
 include = ["app*", "aether*", "windows_agent*"]
 exclude = ["tests*", "scripts*", "docs*", "data*", "android*", "alembic*"]
 namespaces = true
-
-[tool.setuptools.package-data]
-app = ["static/*", "static/**/*"]

@@ -8,8 +8,7 @@ from pathlib import Path
 import psutil
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, StreamingResponse
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -46,6 +45,8 @@ from app.personality import SYSTEM_INSTRUCTIONS, language_instruction, mode_inst
 from app.scheduler import ScheduleRunner
 from app.schemas import ChatRequest, ChatResponse
 from app.services.gemini_service import gemini_service
+from app.usage import ensure_budget_allows
+from app.usage_api import router as usage_router
 
 # Structured logging
 logging.basicConfig(
@@ -54,7 +55,6 @@ logging.basicConfig(
 )
 logger = logging.getLogger("aether")
 settings = get_settings()
-STATIC_DIR = Path(__file__).parent / "static"
 _STARTED_AT = time.monotonic()
 
 # Rate limiting
@@ -83,7 +83,6 @@ app = FastAPI(
     docs_url="/docs",
     redoc_url="/redoc",
 )
-app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 # Add rate limiting
 app.state.limiter = limiter
@@ -121,8 +120,10 @@ app.include_router(mentor_router)
 app.include_router(devops_router)
 # Chrome bridge (native messaging host <-> extension) - see docs/CHROME-INTEGRATION.md.
 app.include_router(chrome_router)
+# Local AI usage metering and daily cost budget (see app/usage.py).
+app.include_router(usage_router)
 
-# Realtime brain + tool loop for the browser (see app/ws.py for the protocol).
+# Realtime brain + tool loop for authenticated clients (see app/ws.py for the protocol).
 try:
     from app.ws import router as ws_router
 
@@ -130,27 +131,6 @@ try:
 except Exception:  # pragma: no cover - brain optional in minimal deploys
     logging.getLogger("aether").exception("WebSocket bridge failed to load")
 
-
-
-@app.get("/", include_in_schema=False)
-def home():
-    return FileResponse(STATIC_DIR / "index.html")
-
-
-@app.get("/static/live_voice.js", include_in_schema=False)
-def live_voice_client():
-    """The live voice client script that index.html loads."""
-    return FileResponse(STATIC_DIR / "live_voice.js", media_type="application/javascript")
-
-
-@app.get("/dashboard", include_in_schema=False)
-def dashboard():
-    return FileResponse(STATIC_DIR / "dashboard.html")
-
-
-@app.get("/life", include_in_schema=False)
-def life_manager():
-    return FileResponse(STATIC_DIR / "life-manager.html")
 
 
 def _provider_order() -> list[str]:
@@ -193,7 +173,7 @@ def read_provider_health(request: Request, _=Depends(require_api_token)) -> dict
 @app.get("/api/performance")
 @limiter.limit("60/minute")
 def performance(request: Request, _=Depends(require_api_token)) -> dict:
-    """Return the authenticated host snapshot used by the local dashboard."""
+    """Return the authenticated host snapshot used by local clients."""
     vm = psutil.virtual_memory()
     try:
         disk = psutil.disk_usage(str(Path.home().anchor or "/"))
@@ -310,6 +290,7 @@ def revoke_device(request: Request, device_id: str, _=Depends(require_master_tok
 @app.post("/api/chat", response_model=ChatResponse)
 @limiter.limit("30/minute")
 def chat(request: Request, chat_req: ChatRequest, _=Depends(require_api_token)) -> ChatResponse:
+    ensure_budget_allows()
     provider_order = _provider_order()
     if not provider_order:
         raise HTTPException(status_code=503, detail=NO_PROVIDER_DETAIL)
@@ -333,7 +314,8 @@ def chat(request: Request, chat_req: ChatRequest, _=Depends(require_api_token)) 
 
         messages = build_openai_messages(system_instruction, chat_req.history, chat_req.message)
         model_id, reply = complete_chat(
-            settings, provider_order, messages, 0.8, gemini_client=gemini_service.client
+            settings, provider_order, messages, 0.8, gemini_client=gemini_service.client,
+            source="chat",
         )
         if not reply:
             raise HTTPException(status_code=502, detail="The AI returned an empty response.")
@@ -349,6 +331,7 @@ def chat(request: Request, chat_req: ChatRequest, _=Depends(require_api_token)) 
 @limiter.limit("30/minute")
 def chat_stream(request: Request, chat_req: ChatRequest, _=Depends(require_api_token)):
     """Stream authenticated AI text (Gemini/OpenRouter/Groq) as server-sent events."""
+    ensure_budget_allows()
     provider_order = _provider_order()
     if not provider_order:
         raise HTTPException(status_code=503, detail=NO_PROVIDER_DETAIL)
@@ -371,7 +354,8 @@ def chat_stream(request: Request, chat_req: ChatRequest, _=Depends(require_api_t
     messages = build_openai_messages(system_instruction, chat_req.history, chat_req.message)
 
     def events():
-        for event in stream_chat(settings, provider_order, messages, 0.8, gemini_client=gemini_service.client):
+        for event in stream_chat(settings, provider_order, messages, 0.8,
+                                 gemini_client=gemini_service.client, source="chat"):
             yield "data: " + json.dumps(event, ensure_ascii=False) + "\n\n"
 
     return StreamingResponse(events(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
@@ -395,6 +379,7 @@ class NutritionCoachRequest(BaseModel):
 @app.post("/api/coach/workout")
 @limiter.limit("10/minute")
 def workout_coach(request: Request, req: WorkoutCoachRequest, _=Depends(require_api_token)):
+    ensure_budget_allows()
     provider_order = _provider_order()
     if not provider_order:
         raise HTTPException(status_code=503, detail=NO_PROVIDER_DETAIL)
@@ -415,7 +400,8 @@ def workout_coach(request: Request, req: WorkoutCoachRequest, _=Depends(require_
             [],
             prompt,
         )
-        _, plan = complete_chat(settings, provider_order, messages, 0.4, gemini_client=gemini_service.client)
+        _, plan = complete_chat(settings, provider_order, messages, 0.4,
+                                gemini_client=gemini_service.client, source="coach_workout")
         if not plan:
             raise HTTPException(status_code=502, detail="AI returned empty response")
         return {
@@ -432,6 +418,7 @@ def workout_coach(request: Request, req: WorkoutCoachRequest, _=Depends(require_
 @app.post("/api/coach/nutrition")
 @limiter.limit("10/minute")
 def nutrition_coach(request: Request, req: NutritionCoachRequest, _=Depends(require_api_token)):
+    ensure_budget_allows()
     provider_order = _provider_order()
     if not provider_order:
         raise HTTPException(status_code=503, detail=NO_PROVIDER_DETAIL)
@@ -452,10 +439,11 @@ def nutrition_coach(request: Request, req: NutritionCoachRequest, _=Depends(requ
             [],
             prompt,
         )
-        _, advice = complete_chat(settings, provider_order, messages, 0.4, gemini_client=gemini_service.client)
+        _, advice = complete_chat(settings, provider_order, messages, 0.4,
+                                  gemini_client=gemini_service.client, source="coach_nutrition")
         if not advice:
             raise HTTPException(status_code=502, detail="AI returned empty response")
-        # ``suggestions`` is what the browser UI reads; ``advice`` is kept as an alias.
+        # ``suggestions`` is the documented client key; ``advice`` is kept as an alias.
         return {
             "suggestions": advice,
             "advice": advice,

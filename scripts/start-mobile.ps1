@@ -14,7 +14,7 @@
       3. Adds (or reports) the inbound firewall rule for TCP 8443.
       4. Starts uvicorn with TLS bound to the LAN IP on port 8443.
 
-    The plain-HTTP browser UI on 127.0.0.1:8000 is untouched; this is a
+    The plain-HTTP local API on 127.0.0.1:8000 is untouched; this is a
     second, phone-facing listener. Stop with Ctrl+C.
 
 .PARAMETER Port

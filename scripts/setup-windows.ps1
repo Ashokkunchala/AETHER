@@ -214,11 +214,23 @@ if (-not $SkipVerify) {
     }
 }
 
+Write-Host ""
+Write-Host "Installing the global 'aether' terminal command..." -ForegroundColor Cyan
+$terminalInstaller = Join-Path $RepoRoot "scripts\install-aether-terminal.ps1"
+if (-not (Test-Path -LiteralPath $terminalInstaller -PathType Leaf)) {
+    Pop-Location
+    throw "Missing terminal launcher installer: $terminalInstaller"
+}
+& $terminalInstaller
+
 Pop-Location
 
 Write-Host ""
-Write-Host "Setup complete. Start the app with:" -ForegroundColor Green
-Write-Host "  .\scripts\start-windows.ps1"
+Write-Host "Setup complete. Start the terminal assistant from any folder with:" -ForegroundColor Green
+Write-Host "  aether"
 Write-Host ""
-Write-Host "Then open http://127.0.0.1:8000"
+Write-Host "Open a NEW terminal window so PATH includes the global command, then run: aether"
+Write-Host "Or run it right now with: .\scripts\start-aether-terminal.ps1"
+Write-Host "Terminal commands: aether --help | aether call | aether ask `"what's my battery level?`" | aether command-center"
+Write-Host "Optional HTTP API backend (Android/remote clients only): .\scripts\start-windows.ps1"
 Write-Host "Keep the host as 127.0.0.1. Do not expose this starter publicly without authentication and a security review."

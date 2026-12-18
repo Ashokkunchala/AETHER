@@ -35,16 +35,16 @@ quality evaluation was performed for this change.
 
 ## Context and memory boundaries
 
-The empty text-chat view gives a local-time greeting and points to Life Manager for saved
-priorities. It does not claim to have checked a calendar, news or today's events. No new
-background greetings or notification schedule is created.
+The terminal chat view shows a local-time greeting and points to the Life Manager
+APIs for saved priorities. It does not claim to have checked a calendar, news or
+today's events. No new background greetings or notification schedule is created.
 
-Text chat keeps recent context in the page. Optional browser history stores up to 40
-messages; each request includes the last 20. With history off, reload loses that context.
-A partial interrupted reply now keeps its associated user turn, so a follow-up can use both
-rather than receiving an orphaned assistant reply. This is bounded context, not a promise to
-resume any old conversation. Clear chat removes the page's context and saved browser chat
-history. It does not erase backend memories, exports, backups or provider records.
+Text chat keeps recent context in process memory for the session. Each request
+includes the last 20 messages and the session is bounded. A partial interrupted
+reply now keeps its associated user turn, so a follow-up can use both rather
+than receiving an orphaned assistant reply. This is bounded context, not a
+promise to resume any old conversation. `/clear` removes the session context.
+It does not erase backend memories, exports, backups or provider records.
 
 Saved backend memories use the existing explicit memory controls. Live Voice has its own
 provider-session context; reconnect does not restore the text chat or prior live session.

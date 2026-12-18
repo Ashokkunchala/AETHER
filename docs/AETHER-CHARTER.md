@@ -23,7 +23,7 @@ own Windows laptop and phone. A green build is not device acceptance.
 
 1. Written task definition - this page. Purpose above, status below, kept current.
 2. Voice - works, local-first. TTS through local piper by default, with optional
-   ElevenLabs (needs a paid subscription, key and voice id) and browser speech;
+   ElevenLabs (needs a paid subscription, key and voice id) and Android speech;
    STT through Gemini, faster-whisper or vosk; realtime conversation through
    Gemini Live. The installer verifies the audio packages.
 3. Model - works. Gemini is the default text and live model; OpenRouter and Groq
@@ -62,7 +62,7 @@ own Windows laptop and phone. A green build is not device acceptance.
    refused rather than saved.
 7. Wake word - partial. openWakeWord is wired in, but the spoken trigger is the
    bundled `hey_jarvis` model; `aether` is not a bundled model and can never
-   match. The browser UI uses "Hey Aether". No trained AETHER detector exists.
+   match. The removed browser UI used "Hey Aether"; the terminal keeps the bundled trigger. No trained AETHER detector exists.
 8. Phone reachability - local network only. The Android app talks to the HTTPS
    backend on the same Wi-Fi with a device token held in Keystore. There is no
    tunnel or cloud deploy in the repository, so it does not work away from home.

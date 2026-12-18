@@ -169,6 +169,83 @@ def _is_cooling(model: str) -> bool:
     return True
 
 
+# ------------------------------------------------------------ usage metering
+# The metering module is imported lazily so the CLI/daemon never drags the web
+# stack in, and every helper swallows failures: metering is best effort and
+# must never break a turn.
+
+
+def _usage_estimate_tokens(text: str) -> int:
+    """Rough token estimate that still works when the metering module cannot load."""
+    try:
+        from app.usage import estimate_tokens
+
+        return estimate_tokens(text)
+    except Exception:
+        return max(1, len(text) // 4) if text else 0
+
+
+def _estimate_payload_tokens(payload: Any) -> int:
+    try:
+        text = json.dumps(payload, ensure_ascii=False, default=str)
+    except Exception:
+        text = str(payload)
+    return _usage_estimate_tokens(text)
+
+
+def _usage_record(
+    provider: str,
+    model: str,
+    prompt_tokens: int,
+    completion_tokens: int,
+    *,
+    estimated: bool = False,
+) -> None:
+    """Best-effort usage metering for local CLI/daemon turns. Never raises."""
+    try:
+        from app.usage import record_usage
+
+        record_usage(
+            provider,
+            model,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            source="brain",
+            estimated=estimated,
+        )
+    except Exception:
+        logger.debug("Local usage metering unavailable", exc_info=True)
+
+
+def _usage_budget_reason() -> str | None:
+    """Best-effort daily budget check for local turns. Never raises."""
+    try:
+        from app.usage import budget_block_reason
+
+        return budget_block_reason()
+    except Exception:
+        logger.debug("Usage budget check unavailable", exc_info=True)
+        return None
+
+
+def _gemini_chunk_usage(chunk: Any) -> tuple[int, int] | None:
+    try:
+        from app.usage import gemini_token_counts
+
+        return gemini_token_counts(chunk)
+    except Exception:
+        return None
+
+
+def _openai_event_usage(event: Any) -> tuple[int, int] | None:
+    try:
+        from app.usage import openai_token_counts
+
+        return openai_token_counts(event)
+    except Exception:
+        return None
+
+
 @dataclass
 class TurnStats:
     text_chars: int = 0
@@ -368,6 +445,7 @@ class AETHERBrain:
                 stream = await client.aio.models.generate_content_stream(
                     model=candidate, contents=contents, config=config
                 )
+                state["model"] = candidate
             except Exception as exc:
                 record_runtime_event("provider", provider="gemini", model=candidate,
                                      elapsed=time.perf_counter() - provider_started,
@@ -557,6 +635,11 @@ class AETHERBrain:
             }
             return
 
+        budget_reason = _usage_budget_reason()
+        if budget_reason:
+            yield {"type": "error", "error": budget_reason}
+            return
+
         yield {"type": "status", "message": "thinking"}
         system_instruction = self.build_system_instruction(extra_system)
         # Once any of these leaves the process, the turn is no longer replayable
@@ -726,6 +809,8 @@ class AETHERBrain:
 
             function_calls: list[Any] = []
             raw_parts: list[Any] = []
+            turn_usage: tuple[int, int] | None = None
+            turn_output_chars = 0
 
             async for kind, payload in self._guarded_stream(
                 client, models, state, contents, config
@@ -734,6 +819,9 @@ class AETHERBrain:
                     yield payload
                     continue
                 chunk = payload
+                chunk_usage = _gemini_chunk_usage(chunk)
+                if chunk_usage is not None:
+                    turn_usage = chunk_usage
                 if not chunk.candidates:
                     continue
                 content = chunk.candidates[0].content
@@ -742,12 +830,34 @@ class AETHERBrain:
                 for part in content.parts:
                     # Echo parts back verbatim so thought signatures survive.
                     raw_parts.append(part)
-                    if getattr(part, "function_call", None):
-                        function_calls.append(part.function_call)
+                    function_call = getattr(part, "function_call", None)
+                    if function_call:
+                        function_calls.append(function_call)
+                        turn_output_chars += len(getattr(function_call, "name", "") or "")
+                        turn_output_chars += len(
+                            json.dumps(
+                                dict(getattr(function_call, "args", None) or {}),
+                                ensure_ascii=False,
+                                default=str,
+                            )
+                        )
                     if getattr(part, "text", None) and not getattr(part, "thought", False):
                         stats.text_chars += len(part.text)
+                        turn_output_chars += len(part.text)
                         final_text += part.text
                         yield {"type": "text_delta", "text": part.text}
+
+            used_model = state.get("model") or self.model
+            if turn_usage is not None:
+                _usage_record("gemini", used_model, turn_usage[0], turn_usage[1])
+            else:
+                _usage_record(
+                    "gemini",
+                    used_model,
+                    _estimate_payload_tokens({"system": system_instruction, "contents": contents}),
+                    max(1, turn_output_chars // 4) if turn_output_chars else 0,
+                    estimated=True,
+                )
 
             if not function_calls:
                 break
@@ -827,6 +937,8 @@ class AETHERBrain:
             stats.model_turns += 1
             turn_text: list[str] = []
             acc: dict[int, dict[str, str]] = {}
+            turn_usage: tuple[int, int] | None = None
+            turn_output_chars = 0
 
             async with httpx.AsyncClient(timeout=timeout) as http:
                 payload: dict[str, Any] = {
@@ -851,6 +963,9 @@ class AETHERBrain:
                             event = json.loads(data)
                         except json.JSONDecodeError:
                             continue
+                        event_usage = _openai_event_usage(event)
+                        if event_usage is not None:
+                            turn_usage = event_usage
                         choices = event.get("choices") or []
                         if not choices:
                             continue
@@ -858,6 +973,7 @@ class AETHERBrain:
                         content = delta.get("content")
                         if isinstance(content, str) and content:
                             stats.text_chars += len(content)
+                            turn_output_chars += len(content)
                             final_text += content
                             turn_text.append(content)
                             yield {"type": "text_delta", "text": content}
@@ -871,6 +987,18 @@ class AETHERBrain:
                                 slot["name"] = fn["name"]
                             if fn.get("arguments"):
                                 slot["arguments"] += fn["arguments"]
+                            turn_output_chars += len(fn.get("name") or "") + len(fn.get("arguments") or "")
+
+            if turn_usage is not None:
+                _usage_record(provider, model, turn_usage[0], turn_usage[1])
+            else:
+                _usage_record(
+                    provider,
+                    model,
+                    _estimate_payload_tokens(messages),
+                    max(1, turn_output_chars // 4) if turn_output_chars else 0,
+                    estimated=True,
+                )
             _mark_good(cooldown_key)
 
             tool_calls = [acc[i] for i in sorted(acc)]

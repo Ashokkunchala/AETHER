@@ -10,7 +10,7 @@ echo This will:
 echo   1. Check for Python 3.11+ (install via winget if missing is NOT done here)
 echo   2. Create .venv and install dependencies
 echo   3. Create .env with random secrets (asks for your Gemini API key)
-echo   4. Run "aether doctor" to verify the install
+echo   4. Install the global "aether" terminal command and run "aether doctor"
 echo.
 
 where powershell >nul 2>nul
@@ -39,13 +39,14 @@ set /p answer=
 if /i "%answer%"=="n" goto :skipstart
 
 echo.
-echo Starting AETHER (close this window or press Ctrl+C to stop)...
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\start-windows.ps1"
+echo Starting the AETHER terminal assistant...
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\start-aether-terminal.ps1"
 goto :end
 
 :skipstart
 echo.
-echo Start it later by double-clicking START-AETHER.bat
+echo Start it later from any terminal with: aether
+echo Or double-click START-AETHER.bat
 
 :end
 echo.

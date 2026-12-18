@@ -105,13 +105,24 @@ $cfgLines = @($PythonPath, $HostScript)
 
 # --- Chrome host manifest ----------------------------------------------------
 $manifest = @{
-    name           = $HostPackageName
-    description    = 'AETHER browser bridge (local assistant control of Chrome)'
-    path           = $LauncherExe
+    name            = $HostPackageName
+    description     = 'AETHER browser bridge (local assistant control of Chrome)'
+    path            = $LauncherExe
+    type            = 'stdio'
     allowed_origins = @("chrome-extension://$ExtensionId/")
 } | ConvertTo-Json -Depth 4
 # Chrome expects UTF-8 without BOM and native messaging names are ASCII.
 [IO.File]::WriteAllText($ManifestPath, $manifest, (New-Object Text.UTF8Encoding($false)))
+# Chrome reports "Specified native messaging host not found" when a required
+# manifest field (name, description, path, type=stdio, allowed_origins) is
+# missing or malformed, so validate exactly what was written.
+$written = Get-Content -LiteralPath $ManifestPath -Raw | ConvertFrom-Json
+$origins = @($written.allowed_origins)
+if ($written.name -ne $HostPackageName -or $written.type -ne 'stdio' -or
+    $written.path -ne $LauncherExe -or
+    $origins.Count -ne 1 -or $origins[0] -ne "chrome-extension://$ExtensionId/") {
+    throw "Chrome native host manifest failed validation: $ManifestPath"
+}
 Write-Host "Wrote manifest -> $ManifestPath"
 
 # --- Registry (HKCU, per-user, no admin) ------------------------------------

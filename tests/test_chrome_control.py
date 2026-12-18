@@ -109,7 +109,8 @@ def test_manifest_declares_pinned_key_and_bridge_files():
     assert len(manifest['key']) > 100  # pinned ID so allowed_origins can be exact
     assert manifest['background']['service_worker'] == 'background.js'
     assert 'nativeMessaging' in manifest['permissions']  # required by chrome.runtime.connectNative
-    assert set(manifest['permissions']) <= {'tabs', 'storage', 'sidePanel', 'nativeMessaging'}
+    assert 'scripting' in manifest['permissions']  # on-demand content.js injection for existing tabs
+    assert set(manifest['permissions']) <= {'tabs', 'storage', 'sidePanel', 'nativeMessaging', 'scripting'}
     assert manifest['side_panel']['default_path'] == 'sidepanel.html'
     for icon in ('icons/icon16.png', 'icons/icon48.png', 'icons/icon128.png'):
         assert (REPO_ROOT / 'chrome_extension' / icon).is_file()

@@ -29,11 +29,12 @@ def test_installer_displays_aether_but_keeps_existing_paths_and_task():
     assert (ROOT / 'scripts/install-aether-startup.ps1').is_file()
 
 
-def test_batch_entry_points_preserve_scripts_and_show_current_name():
+def test_batch_entry_points_launch_terminal_and_show_current_name():
     for name in ['INSTALL_AETHER.bat', 'START-AETHER.bat']:
         text = (ROOT / name).read_text(encoding='utf-8')
         assert 'AETHER Personal AI -' in text
-        assert 'scripts\\start-windows.ps1' in text
+        assert 'scripts\\start-aether-terminal.ps1' in text
+        assert 'scripts\\start-windows.ps1' not in text
     assert 'scripts\\setup-windows.ps1' in (ROOT / 'INSTALL_AETHER.bat').read_text(encoding='utf-8')
 
 

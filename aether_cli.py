@@ -6,7 +6,7 @@ Three tiers of entry:
 * ``aether robot`` - animated floating robot for the terminal (alias: ``aether tui``)
 * ``aether ask``   - one-shot / interactive streamed replies (no server needed)
 * ``aether laptop``/``aether android`` - direct device control with rich output
-* ``aether serve`` - the HTTP/WebSocket backend for browser and remote clients
+* ``aether serve`` - optional HTTP/WebSocket API backend for remote/mobile clients
 """
 
 from __future__ import annotations
@@ -165,7 +165,7 @@ def _ensure_server_secret() -> None:
         os.environ["AETHER_API_TOKEN"] = secrets.token_urlsafe(24)
         err_console.print(
             "[yellow]AETHER_API_TOKEN was not set — generated a random one for this process only.[/yellow]\n"
-            "[dim]Put it in .env so the browser UI and CLI chat stay authenticated.[/dim]"
+            "[dim]Put it in .env so API clients and the CLI chat stay authenticated.[/dim]"
         )
     if changed:
         err_console.print("[dim]SECRET_KEY was not set — generated an ephemeral one for this process.[/dim]")
@@ -482,13 +482,13 @@ def serve(
     port: int = typer.Option(8000, help="Port."),
     reload: bool = typer.Option(False, "--reload", help="Auto-reload on code changes."),
 ):
-    """Start the HTTP + WebSocket backend (browser UI, remote clients)."""
+    """Start the optional HTTP + WebSocket API backend (remote/mobile clients; no browser UI)."""
     _ensure_server_secret()
     import uvicorn
 
     console.print(Panel.fit(
-        f"[bold cyan]AETHER[/bold cyan] backend on [green]http://{host}:{port}[/green]\n"
-        f"UI: http://{host}:{port}/ · WS: ws://{host}:{port}/ws",
+        f"[bold cyan]AETHER[/bold cyan] API backend on [green]http://{host}:{port}[/green]\n"
+        f"Docs: http://{host}:{port}/docs · WS: ws://{host}:{port}/ws",
         border_style="cyan",
     ))
     uvicorn.run("app.main_enhanced:app", host=host, port=port, reload=reload, log_level="info")
@@ -861,7 +861,11 @@ def laptop_volume(level: int | None = typer.Argument(None, help="0-100; omit to 
 
 
 @laptop_app.command("mute")
-def laptop_mute(on: bool = typer.Option(True, help="--no-mute to unmute.")):
+def laptop_mute(
+    on: bool = typer.Option(
+        True, "--mute/--no-mute", help="Mute the system audio; --no-mute unmutes."
+    ),
+):
     """Mute or unmute the system audio."""
     _emit(_lazy_laptop().set_mute(on), "muted" if on else "unmuted")
 

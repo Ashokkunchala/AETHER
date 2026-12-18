@@ -129,15 +129,15 @@ Other useful commands:
 The floating robot animation does not touch the microphone. Press `v` inside the
 robot (or run `aether call`) to open a live Gemini call in a background thread:
 it starts awake, so you can speak immediately without the wake word. Run
-`aether start` if you prefer the local `Hey AETHER` wake word, or use the Live
-Voice controls in the browser UI. The local neural wake detector retains its
-built-in pre-trained model and original trigger; the browser phrase is Hey Aether. Renaming the app
-does not train a new neural wake model.
+`aether start` if you prefer the local `Hey AETHER` wake word. The local neural
+wake detector retains its built-in pre-trained model and original trigger.
+Renaming the app does not train a new neural wake model.
 
 - Allow microphone access in Windows Settings -> Privacy & security -> Microphone.
 - Use a working default recording device in Windows Sound settings.
-- The browser Live Voice session is explicit: it starts when you press the
-  button and stops when you press Stop. It is not a hidden always-on recorder.
+- The live voice session is explicit: it starts when you press `v` (or run
+  `aether call`) and stops when you end the call. It is not a hidden always-on
+  recorder.
 - Terminal microphone capture uses the sounddevice-based voice stack and
   Gemini Live; the wake-word path also requires openwakeword and webrtcvad.
   Audio is sent to the configured Gemini service during a live session.

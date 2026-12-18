@@ -75,6 +75,13 @@ function makeChrome(overrides = {}) {
         return { id: windowId, ...opts };
       },
     },
+    scripting: {
+      async executeScript(injection) {
+        calls.push(['executeScript', injection]);
+        if (overrides.executeScriptError) throw new Error(overrides.executeScriptError);
+        return [{ result: undefined }];
+      },
+    },
     runtime: {
       getManifest: () => ({ version: '0.1.0' }),
     },
@@ -399,4 +406,65 @@ test('missing content script maps to CONTENT_UNAVAILABLE for interactions', asyn
   const dispatch = createDispatcher(chrome);
   await expectDispatcherError(dispatch('find_elements', {}), 'CONTENT_UNAVAILABLE');
   await expectDispatcherError(dispatch('scroll', { direction: 'down' }), 'CONTENT_UNAVAILABLE');
+});
+
+test('get_page_info injects content.js once for web tabs without a content script', async () => {
+  const chrome = makeChrome();
+  let attempts = 0;
+  chrome.tabs.sendMessage = async () => {
+    attempts += 1;
+    if (attempts === 1) throw new Error('Could not establish connection. Receiving end does not exist.');
+    return { ok: true, info: { title: 'Injected', url: 'https://aether.local/one' } };
+  };
+  const dispatch = createDispatcher(chrome);
+  const result = await dispatch('get_page_info', {});
+  assert.equal(result.page.title, 'Injected');
+  assert.equal(attempts, 2);
+  const injects = chrome.calls.filter((c) => c[0] === 'executeScript');
+  assert.equal(injects.length, 1);
+  assert.deepEqual(injects[0][1], { target: { tabId: 1 }, files: ['content.js'] });
+});
+
+test('restricted browser pages are never injected and say so', async () => {
+  const chrome = makeChrome();
+  chrome.tabs.get = async (id) => ({ id, url: 'chrome://extensions/', title: 'Extensions', windowId: 10 });
+  chrome.tabs.sendMessage = async () => { throw new Error('Could not establish connection'); };
+  const dispatch = createDispatcher(chrome);
+  await assert.rejects(dispatch('get_page_info', {}), (err) => {
+    assert.equal(err.code, 'CONTENT_UNAVAILABLE');
+    assert.match(err.message, /restricted browser page/i);
+    assert.ok(err.message.includes('chrome://extensions/'));
+    assert.ok(!/internal/i.test(err.message));
+    return true;
+  });
+  assert.ok(!chrome.calls.some((c) => c[0] === 'executeScript'));
+});
+
+test('web tabs that still fail after injection suggest a reload, not an internal page', async () => {
+  const chrome = makeChrome({ executeScriptError: 'Cannot access contents of the page' });
+  chrome.tabs.sendMessage = async () => { throw new Error('Could not establish connection'); };
+  const dispatch = createDispatcher(chrome);
+  await assert.rejects(dispatch('find_elements', {}), (err) => {
+    assert.equal(err.code, 'CONTENT_UNAVAILABLE');
+    assert.match(err.message, /reload the tab/i);
+    assert.ok(!/internal/i.test(err.message));
+    return true;
+  });
+  assert.ok(chrome.calls.some((c) => c[0] === 'executeScript'));
+});
+
+test('read_tabs error entries include the tab url and title', async () => {
+  const chrome = makeChrome({ executeScriptError: 'Cannot access contents of the page' });
+  chrome.tabs.sendMessage = async (id) => {
+    if (id === 2) throw new Error('Could not establish connection');
+    return { ok: true, info: { title: 'Page', url: 'https://aether.local/one' } };
+  };
+  const dispatch = createDispatcher(chrome);
+  const result = await dispatch('read_tabs', {});
+  assert.equal(result.read, 1);
+  assert.equal(result.failed, 1);
+  assert.equal(result.errors[0].tab_id, 2);
+  assert.equal(result.errors[0].url, 'https://aether.local/two');
+  assert.equal(result.errors[0].title, 'Two');
+  assert.equal(result.errors[0].code, 'CONTENT_UNAVAILABLE');
 });

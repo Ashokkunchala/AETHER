@@ -149,9 +149,15 @@ def test_preview_has_no_capture_or_write(tmp_path):
     assert result['success'] and list(tmp_path.iterdir()) == []
 
 
-def test_legacy_direct_and_voice_fail_closed(monkeypatch):
+def test_legacy_direct_fails_closed_and_voice_requires_token(tmp_path, monkeypatch):
+    from pathlib import Path
+
     from aether.control import screen
-    from aether.core.agent.voice_tools import _screenshot
+    from aether.core.agent import voice_tools
+
+    monkeypatch.setattr(Path, 'home', classmethod(lambda cls: tmp_path))
+    (tmp_path / 'Desktop').mkdir()
+    voice_tools._SHOT_TOKENS.clear()
 
     def fail(*a):
         raise AssertionError('No direct capture')
@@ -159,10 +165,10 @@ def test_legacy_direct_and_voice_fail_closed(monkeypatch):
     monkeypatch.setattr(screen, '_capture_screenshot', fail)
     assert not screen.screenshot()['success']
 
-    class Fake:
-        screenshot = fail
-
-    assert not _screenshot(Fake(), {})['success']
+    preview = voice_tools._screenshot(None, {})
+    assert preview['success'] and preview['needs_confirmation']
+    assert not voice_tools._screenshot(None, {'confirmation_token': 'not-a-token'})['success']
+    voice_tools._SHOT_TOKENS.clear()
 
 
 def test_legacy_controllers_no_capture_import_or_success():

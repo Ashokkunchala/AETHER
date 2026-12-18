@@ -213,14 +213,12 @@ and actually generating it automatically while the backend runs. No briefing
 job is created automatically; the existing briefing schedule/status/cancel
 controls still apply. Generated briefings stay in the personal database.
 
-## Dashboard recorded alert history
+## Dashboard recorded alert history (removed)
 
-The Command Center dashboard keeps a browser-local history of opt-in
-threshold crossings: at most the 50 most recent CPU/RAM/disk crossings with
-timestamps, rendered markup-safe, persistent across reloads and clearable in
-one click. It is recorded only while the dashboard is open and is not a
-system or audit log; the backend proactive inbox above remains the
-restart-persistent store.
+The Command Center browser dashboard and its browser-local alert history were
+removed with the terminal-only release. The backend proactive inbox above
+remains the restart-persistent store; the terminal command centre shows live
+laptop gauges but does not keep a browser-local crossing history.
 
 ## Event-triggered read-only plans
 
@@ -396,10 +394,9 @@ arguments, raw errors, credentials and account identifiers remain excluded.
 The summary does not call Gemini, OpenRouter, Groq, a quota service or a
 billing API. It does not change routing or configuration, report remaining
 quota, prove account health or predict future availability. Older events can
-be omitted by the bounded store. The Command Center dashboard renders the
-same recorded-only summary behind a "Refresh recorded summary" button in its
-AI providers panel and discards stale responses after a token change. See
-[PROVIDER-HEALTH.md](PROVIDER-HEALTH.md).
+be omitted by the bounded store. The authenticated `/api/provider/health`
+endpoint and the SAFE `provider_health_summary` tool expose the same
+recorded-only summary. See [PROVIDER-HEALTH.md](PROVIDER-HEALTH.md).
 
 ## Resumable read-only plans
 
@@ -411,12 +408,12 @@ steps. Mutating or confirmation-gated tools cannot be saved; arguments are
 stored locally, rejected when credential-shaped, and never returned by status
 or events. See [RESUMABLE-PLANS.md](RESUMABLE-PLANS.md).
 
-## Operating modes in the shared brain and web chat
+## Operating modes in the shared brain and terminal chat
 
 The requested ten modes are available: Personal, Friend, Mentor, DevOps,
 Developer, Research, System admin, Security, Fitness and Emergency. Existing
 Assistant, Teacher, Storyteller and Health guide styles remain available too.
-The web Style selector exposes all fourteen choices. CLI/TUI mode-selection
+The terminal mode tools expose all fourteen choices. CLI/TUI mode-selection
 tools persist them through the existing mode store; the backend chat uses the
 same overlay definitions. Mode changes specialize the conversation workflow,
 not tool access, account permissions or autonomous execution rights.
@@ -424,9 +421,8 @@ not tool access, account permissions or autonomous execution rights.
 Emergency mode is calm triage and guidance, not an emergency dispatch service
 or automatic remediation. It does not activate a technical emergency stop by
 itself. Fitness remains general wellness, not diagnosis or treatment. New modes
-are not yet added to the native Android app's separate fixed selector; the
-responsive web interface exposes them on mobile browsers. No live audio or
-real-device testing is claimed by this change.
+are not yet added to the native Android app's separate fixed selector. No live
+audio or real-device testing is claimed by this change.
 
 
 ## Offline Kubernetes pod triage

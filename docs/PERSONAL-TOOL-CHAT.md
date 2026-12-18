@@ -1,10 +1,11 @@
 # AETHER saved-data chat preview
 
-The existing text-only chat stays unchanged. To opt in, run the enhanced backend
-locally (`python run_enhanced.py`), open the usual browser UI and choose
-**AETHER saved-data chat (opt-in)**. The page is also served at
-`/static/tool-chat.html`. The minimal backend can serve the page but cannot issue
-its tool-chat connection tickets; it explains that the enhanced backend is needed.
+The browser page that hosted this preview was removed with the terminal-only
+release. The capability now lives on the authenticated WebSocket bridge
+(`POST /api/ws-ticket` + `WS /ws?profile=personal-readonly|personal-local`):
+run the enhanced backend locally (`python run_enhanced.py` or `aether serve`)
+and connect with an authenticated WebSocket client. The minimal `app.main`
+app cannot issue tool-chat tickets; use the enhanced backend.
 
 Enter an existing API or paired-device token and connect. The token is cleared
 from the input after connection and is not stored in local/session storage. This
@@ -31,10 +32,10 @@ the page. Mocked regression tests do not use real providers or private data.
 Keep this prototype private; no public deployment is approved or configured here.
 
 Automated Python coverage: `pytest tests/test_ws.py tests/test_ws_sessions.py
- tests/test_personal_tool_chat.py` (one command, no newline). Browser interaction
-and 390px/desktop layout were checked with a mocked WebSocket/provider, including
-wrong-profile refusal, token clearing, no browser storage and blocked action
-requests. Physical Android/Windows and real-model acceptance remain separate.
+ tests/test_personal_tool_chat.py` (one command, no newline). The removed page's
+interaction tests covered wrong-profile refusal, token clearing, no browser
+storage and blocked action requests with a mocked WebSocket/provider. Physical
+Android/Windows and real-model acceptance remain separate.
 
 ## Local reports and day planning
 

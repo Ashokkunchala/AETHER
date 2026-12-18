@@ -105,6 +105,34 @@ function requireTarget(args) {
   }
 }
 
+/** True only for normal web pages that can host the manifest content script. */
+function isWebUrl(url) {
+  return typeof url === 'string' && /^https?:\/\//i.test(url);
+}
+
+/** Inject content.js into an existing web tab (opened before the extension loaded). */
+async function tryInjectContentScript(chromeApi, tabId, url) {
+  if (!isWebUrl(url)) return false;
+  if (typeof chromeApi.scripting?.executeScript !== 'function') return false;
+  try {
+    await chromeApi.scripting.executeScript({ target: { tabId }, files: ['content.js'] });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function contentUnavailableMessage(tabId, url) {
+  const where = `tab ${tabId}${url ? ` (${url})` : ''}`;
+  if (url && !isWebUrl(url)) {
+    return `restricted browser page cannot be read or interacted with (${where}); only http/https pages run the AETHER content script`;
+  }
+  if (!url) {
+    return `content script is not available for ${where}; the tab may still be loading or was closed - reload it and retry`;
+  }
+  return `content script is not available for ${where}; reload the tab and retry`;
+}
+
 /** Send an interaction message to the tab's content script and unwrap it. */
 async function sendToContent(chromeApi, tabId, type, args) {
   let response;
@@ -118,10 +146,18 @@ async function sendToContent(chromeApi, tabId, type, args) {
     } catch {
       // Tab vanished between sendMessage and get; fall through with null url.
     }
-    throw new DispatcherError(
-      'CONTENT_UNAVAILABLE',
-      `content script is not available for tab ${tabId}${url ? ` (${url})` : ''}; internal Chrome pages cannot be read or interacted with`,
-    );
+    // Tabs opened before the extension loaded (or was reloaded) have no content
+    // script yet: inject on demand for http/https pages and retry once.
+    if (await tryInjectContentScript(chromeApi, tabId, url)) {
+      try {
+        response = await chromeApi.tabs.sendMessage(tabId, { type, args });
+      } catch {
+        response = undefined;
+      }
+    }
+    if (!response) {
+      throw new DispatcherError('CONTENT_UNAVAILABLE', contentUnavailableMessage(tabId, url));
+    }
   }
   if (!response || response.ok !== true) {
     throw new DispatcherError(
@@ -365,8 +401,16 @@ const ACTION_HANDLERS = {
         const response = await sendToContent(chromeApi, tabId, 'aether_page_info', {});
         pages.push({ tab_id: tabId, ...response.info });
       } catch (err) {
+        let meta = {};
+        try {
+          const tab = await chromeApi.tabs.get(tabId);
+          meta = { url: tab.url ?? null, title: tab.title ?? null };
+        } catch {
+          // Tab vanished; keep the id-only error entry.
+        }
         errors.push({
           tab_id: tabId,
+          ...meta,
           code: typeof err?.code === 'string' ? err.code : 'PAGE_READ_FAILED',
           message: String(err?.message ?? err).slice(0, 300),
         });

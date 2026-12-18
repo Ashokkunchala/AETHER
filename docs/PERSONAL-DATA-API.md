@@ -20,7 +20,7 @@ Content-Type: application/json
 - `DELETE /api/memories` clears all saved memories.
 - `GET /api/export` exports memories, reminders, saved checklist plans, and workout logs as JSON.
 
-The browser dashboard supports review, edit, single deletion, delete-all with confirmation, and export. The app only saves explicitly submitted memories; it does not automatically infer facts from chats.
+The authenticated API supports review, edit, single deletion, delete-all with confirmation, and export; the terminal and Android clients use those routes. The app only saves explicitly submitted memories; it does not automatically infer facts from chats.
 
 ## Reminders
 
@@ -31,14 +31,14 @@ The browser dashboard supports review, edit, single deletion, delete-all with co
 - The opt-in Android WorkManager worker polls the due endpoint approximately every 15 minutes when network access is available; it requires notification permission and is best-effort.
 - The optional Windows notifier polls the same endpoint and displays toast notifications while its process is running.
 
-Notification delivery is experimental and not a guaranteed alarm. The browser converts its local date/time field to an absolute timestamp; the Android app requires an ISO-8601 timestamp including an offset. Do not use reminders for safety-critical needs.
+Notification delivery is experimental and not a guaranteed alarm. API clients send an absolute ISO-8601 timestamp; the Android app requires one including an offset. Do not use reminders for safety-critical needs.
 
 ## Saved user plans
 
 - `GET /api/plans` lists up to 500 saved plans. `POST /api/plans` accepts a title, 1–20 checklist steps, and an optional timezone-aware `due_at` value. A plan with a due date creates a linked one-time reminder returned by `GET /api/reminders/due` when it becomes due.
 - `PATCH /api/plans/{id}` changes status to `planned`, `in_progress`, `cancelled`, or `completed`. `DELETE /api/plans/{id}` permanently deletes a plan.
 - `GET /api/plans/{id}/history` returns up to 100 status-change records, including a deletion entry after the plan is deleted. The database keeps the latest 1,000 plan-history events across all plans; these entries contain status and timestamp only, not titles or checklist text.
-- Plans are persisted in the configured SQLite database and included in `GET /api/export`. The browser UI can create, progress, cancel, and delete them.
+- Plans are persisted in the configured SQLite database and included in `GET /api/export`. Authenticated API clients can create, progress, cancel, and delete them.
 - Plan status history is also included in the export. A plan is a user-authored checklist only; it never executes tools. Completing or cancelling it disables its pending linked reminder, and deleting it also removes the linked reminder. Existing dated plans are linked to reminders when the database is next opened. Notification workers remain best-effort and must be enabled separately.
 
 ## Scheduled system checks

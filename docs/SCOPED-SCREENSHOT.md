@@ -29,10 +29,18 @@ attacks and OS account compromise are not sandboxed. No redaction guarantee is
 made. If a local disk write fails after capture, a partial new file may remain;
 no retry or cleanup is automatic. No capture occurs just to prepare a preview.
 
-Legacy screen.screenshot, legacy SystemController screenshot, direct unified
-laptop screenshot keyword and legacy voice take_screenshot now fail closed with
-instructions to use the scoped registry. The internal capture primitive is not
-a public permission boundary and must never be separately exposed as an API.
+Legacy screen.screenshot, legacy SystemController screenshot and the direct
+unified laptop screenshot keyword now fail closed with instructions to use the
+scoped flow. The internal capture primitive is not a public permission boundary
+and must never be separately exposed as an API.
+
+Voice capture uses a two-step preview boundary: the first `take_screenshot`
+call captures nothing and returns the exact Desktop path, full-screen scope, a
+privacy warning and a single-use 120-second token. Only a second call with that
+token (after the owner says yes) checks the emergency stop, revalidates the
+destination and captures. It saves only a local PNG and returns the path; no
+image bytes are returned, uploaded or shared. The legacy unconditional voice
+route remains disabled.
 The narrow Windows HTTP helper exposes no screenshot route.
 
 Success returns only the local path, scope and unshared/unuploaded/unredacted
@@ -49,6 +57,7 @@ remaining app-launch/process-stop/HTTP-approval gaps are separate hardenings.
 
 Tests mock capture and use synthetic bytes only. They cover missing/denied/
 auto approval, exact preview, frozen arguments, repeat fresh prompts, stop during
-approval, malformed/implicit scope, paths/symlinks/overwrite and legacy denials.
-No actual screenshot, screen state, Windows laptop or device was accessed. This
-is code-level boundary validation, not hardware/real UI acceptance.
+approval, malformed/implicit scope, paths/symlinks/overwrite, legacy direct
+denials and the voice preview/token boundary. No actual screenshot, screen state,
+Windows laptop or device was accessed. This is code-level boundary validation,
+not hardware/real UI acceptance.

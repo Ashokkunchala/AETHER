@@ -9,8 +9,11 @@ from __future__ import annotations
 
 import json
 import logging
+import secrets
+import time
 from collections.abc import Callable
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 logger = logging.getLogger("aether.voice_tools")
@@ -28,7 +31,7 @@ TOOL_DECLARATIONS: list[dict[str, Any]] = [
     },
     {
         "name": "open_app",
-        "description": "Open an installed desktop app (Chrome, Edge, Firefox, VS Code, Notepad, Calculator, Paint, File Explorer) that the owner approved once with 'aether setup-apps'. If it is not approved, tell the owner to run that command.",
+        "description": "Open an installed desktop app (Chrome, Edge, Firefox, VS Code, Notepad, Calculator, Paint, File Explorer) that the owner approved once with 'aether setup-apps'. Use this only for desktop applications; to open a website (Gmail, Calendar, Drive, Maps, YouTube) in Chrome use browser_action create_tab/navigate instead - no app approval is needed for websites. If an app is not approved, tell the owner to run that command.",
         "parameters": {
             "type": "object",
             "properties": {
@@ -66,8 +69,22 @@ TOOL_DECLARATIONS: list[dict[str, Any]] = [
     },
     {
         "name": "take_screenshot",
-        "description": "Legacy screenshot route disabled; use scoped desktop screenshot with fresh explicit user confirmation.",
-        "parameters": {"type": "object", "properties": {}},
+        "description": (
+            "Take one full-screen screenshot on this PC and save it as a local PNG. "
+            "Two steps: call WITHOUT confirmation_token to preview the exact path; "
+            "tell the owner the path and the privacy note; ask them to say yes; then "
+            "call again with the same confirmation_token. Never captures without a "
+            "valid token. The image stays local: no upload, sharing or image data returned."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "confirmation_token": {
+                    "type": "string",
+                    "description": "Token from the preview, only after the owner said yes.",
+                }
+            },
+        },
     },
     {
         "name": "focus_window",
@@ -110,7 +127,7 @@ TOOL_DECLARATIONS: list[dict[str, Any]] = [
     },
     {
         "name": "list_emails",
-        "description": "Read-only: list recent Gmail messages (sender, subject, snippet). Needs the owner's one-time 'aether gmail-signin' on this PC.",
+        "description": "Read-only: list recent Gmail messages (sender, subject, snippet) through the Google API. Needs the owner's one-time 'aether gmail-signin' on this PC. To merely OPEN Gmail in Chrome, use browser_action create_tab with https://mail.google.com/ instead.",
         "parameters": {
             "type": "object",
             "properties": {
@@ -136,12 +153,23 @@ TOOL_DECLARATIONS: list[dict[str, Any]] = [
     {
         "name": "browser_action",
         "description": (
-            "Control the owner's Google Chrome through the AETHER bridge: open "
-            "a URL, search the web, navigate, read the current page, list or "
-            "switch tabs, scroll, wait for load, or take a screenshot. Voice is "
-            "limited to read/navigation actions; anything that changes the page "
-            "is rejected here (use the chat brain's chrome_command for those - "
-            "they ask for approval)."
+            "Control the owner's Google Chrome through the AETHER bridge. "
+            "To open a website in Chrome use action='create_tab' with "
+            "args={'url': 'https://...'} (or action='navigate'). Common sites: "
+            "Gmail https://mail.google.com/ , Calendar https://calendar.google.com/ , "
+            "Drive https://drive.google.com/ , Maps https://www.google.com/maps , "
+            "YouTube https://www.youtube.com/ . For 'open my email in Chrome' use "
+            "create_tab with the Gmail URL - do NOT use open_app or list_emails. "
+            "For 'open my location' use https://www.google.com/maps . "
+            "To LIST open tabs (id, title, URL - works for every tab including "
+            "chrome:// pages) use action='list_tabs'. To READ page content use "
+            "action='get_page_info' (current tab) or action='read_tabs' (page "
+            "text of up to 10 http/https tabs; restricted chrome:// pages cannot "
+            "be read). Other read/navigation actions: get_active_tab, activate_tab, "
+            "go_back, go_forward, reload, find_elements, scroll, wait_ready, "
+            "screenshot, ping. Voice is limited to read/navigation actions; "
+            "anything that changes the page is rejected here (use the chat "
+            "brain's chrome_command for those - they ask for approval)."
         ),
         "parameters": {
             "type": "object",
@@ -152,7 +180,8 @@ TOOL_DECLARATIONS: list[dict[str, Any]] = [
                         "One of: create_tab, navigate, get_page_info, list_tabs, "
                         "get_active_tab, activate_tab, go_back, go_forward, "
                         "reload, find_elements, scroll, wait_ready, read_tabs, "
-                        "screenshot, ping."
+                        "screenshot, ping. Use list_tabs to list tabs; use "
+                        "get_page_info or read_tabs to read page content."
                     ),
                 },
                 "args": {
@@ -462,8 +491,85 @@ def _set_mute(system, args) -> dict[str, Any]:
     return system.set_mute(muted)
 
 
+_SHOT_TOKENS: dict[str, tuple[float, str, str]] = {}
+SHOT_TOKEN_TTL = 120.0
+
+
+def _screenshot_preview(preview_screenshot) -> dict[str, Any]:
+    home = Path.home()
+    base = next(
+        (home / name for name in ("Desktop", "Downloads", "Documents") if (home / name).is_dir()),
+        home,
+    )
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    destination = base / f"aether-screenshot-{stamp}-{secrets.token_hex(3)}.png"
+    try:
+        preview = preview_screenshot("full_screen", str(destination))
+    except ValueError as exc:
+        return {"success": False, "error": str(exc)}
+    token = secrets.token_hex(8)
+    now = time.monotonic()
+    _SHOT_TOKENS[token] = (now, "full_screen", str(destination))
+    for key, (issued_at, _scope, _dest) in list(_SHOT_TOKENS.items()):
+        if now - issued_at > SHOT_TOKEN_TTL:
+            _SHOT_TOKENS.pop(key, None)
+    return {
+        "success": True,
+        "needs_confirmation": True,
+        "scope": "full_screen",
+        "path": str(destination),
+        "confirmation_token": token,
+        "privacy": preview.get("privacy"),
+        "message": (
+            f"Ready to capture all monitors to {destination}. Ask the owner to say yes, "
+            "then call take_screenshot again with this confirmation_token. Nothing has "
+            "been captured yet."
+        ),
+    }
+
+
 def _screenshot(system, args) -> dict[str, Any]:
-    return {"success": False, "error": "Screenshot requires the desktop registry's explicit scope/path privacy preview and fresh user confirmation. Legacy voice capture is disabled."}
+    """Two-step full-screen capture: preview, owner says yes, then token."""
+    from aether.control.screenshot_request import (
+        capture_requested_screenshot,
+        preview_screenshot,
+    )
+
+    token = str(args.get("confirmation_token") or "").strip()
+    if not token:
+        return _screenshot_preview(preview_screenshot)
+    issued = _SHOT_TOKENS.pop(token, None)
+    if issued is None:
+        return {
+            "success": False,
+            "error": "Screenshot confirmation is missing or already used. Preview again.",
+        }
+    issued_at, scope, destination = issued
+    if time.monotonic() - issued_at > SHOT_TOKEN_TTL:
+        return {"success": False, "error": "Screenshot confirmation expired. Preview again."}
+    try:
+        from aether.security import SecurityStore
+
+        if SecurityStore().stopped():
+            return {"success": False, "error": "Emergency stop is active; no screenshot was taken."}
+    except Exception:
+        return {"success": False, "error": "Execution safety store unavailable; capture blocked."}
+    try:
+        preview = preview_screenshot(scope, destination)
+    except ValueError as exc:
+        return {"success": False, "error": f"Screenshot destination is no longer valid: {exc}"}
+    if preview.get("success") is not True:
+        return {"success": False, "error": str(preview.get("error", "Screenshot preview failed."))}
+    result = capture_requested_screenshot(scope, destination)
+    if not result.get("success"):
+        return result
+    path = result.get("path", destination)
+    return {
+        "success": True,
+        "path": path,
+        "scope": scope,
+        "message": f"Screenshot saved to {path}. It stays local; nothing was uploaded.",
+    }
 
 
 def _browser_status(system, args) -> dict[str, Any]:

@@ -259,10 +259,13 @@ def register_chrome_tools(registry) -> None:
         description=(
             'Execute one Google Chrome browser action (open/switch/read tabs, '
             'navigate, back/forward/reload, read page, find elements, click, '
-            'fill form, select, scroll, wait, screenshot, close tab). Args must '
-            'match the action schema from chrome_status. Medium-risk actions '
-            'return status=approval_required with a pending_id - nothing runs '
-            'until the user approves via chrome_approve or the side panel.'
+            'fill form, select, scroll, wait, screenshot, close tab). Use '
+            'action list_tabs for tab metadata (id, title, URL; works on '
+            'chrome:// tabs) and get_page_info/read_tabs for page text '
+            '(http/https pages only). Args must match the action schema from '
+            'chrome_status. Medium-risk actions return status=approval_required '
+            'with a pending_id - nothing runs until the user approves via '
+            'chrome_approve or the side panel.'
         ),
         parameters={
             'type': 'object',

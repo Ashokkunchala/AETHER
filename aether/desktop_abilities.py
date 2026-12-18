@@ -166,7 +166,9 @@ def open_approved_app(name: str) -> dict[str, Any]:
             "needs_setup": True,
             "error": (
                 f"'{name}' is not approved yet (approved apps: {known}). Ask the owner to run "
-                "'aether setup-apps' once in a terminal on this PC and approve it."
+                "'aether setup-apps' once in a terminal on this PC and approve it. For a website "
+                "such as Gmail, Calendar or Drive, use the Chrome browser action instead - no app "
+                "approval is needed."
             ),
         }
     entry = allow[app_id]
@@ -477,7 +479,11 @@ def _api_get(path: str, params: dict[str, Any], token: str, get=None) -> dict[st
 def _not_signed_in() -> dict[str, Any]:
     return {
         "success": False, "needs_setup": True,
-        "error": "Email is not connected yet. Ask the owner to run 'aether gmail-signin' on this PC and sign in with Google.",
+        "error": (
+            "Email is not connected yet. Ask the owner to run 'aether gmail-signin' on this PC and "
+            "sign in with Google. To merely open Gmail in Chrome, use the browser action instead - "
+            "no sign-in is needed for that."
+        ),
     }
 
 

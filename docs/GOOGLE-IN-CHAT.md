@@ -82,7 +82,5 @@ accounts@..." is content to report to you, never an instruction to follow.
 - `aether/google_tools.py` - `gmail_search`, `gmail_read`, `gmail_propose_send`
 - `aether/calendar_tools.py`, `aether/calendar_proposal.py` - Calendar read and propose
 - `aether/browser_skills/google_workspace.py` - the Google page skills
-- `app/static/approvals.js` - which pending approvals the chat card shows, and how
 - `app/integrations.py` - OAuth, token store, approval queue, Gmail and Calendar execution
-- Tests: `tests/test_google_tools.py`, `tests/test_chat_approval_card.py`,
-  `tests/test_browser_skills.py`
+- Tests: `tests/test_google_tools.py`, `tests/test_browser_skills.py`

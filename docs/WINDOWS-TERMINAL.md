@@ -86,5 +86,8 @@ page and switches to Unicode automatically.
   screenshots.
 
 The display name is AETHER. Compatibility commands, `AETHER.lnk`, environment
-variables and the local legacy neural wake trigger remain unchanged. The browser
-wake phrase is Hey Aether; `aether call` needs no wake phrase.
+variables and the local legacy neural wake trigger remain unchanged. The removed
+browser UI used the wake phrase Hey Aether; `aether call` needs no wake phrase.
+
+Full command, flag, script and environment-variable reference:
+[docs/COMMAND-REFERENCE.md](COMMAND-REFERENCE.md).

@@ -14,6 +14,11 @@
 (function () {
   'use strict';
 
+  // chrome.scripting.executeScript can inject this file into an existing tab;
+  // never register a second message listener in the same isolated world.
+  if (globalThis.__aetherContentInstalled) return;
+  globalThis.__aetherContentInstalled = true;
+
   const TEXT_EXCERPT_LIMIT = 4000;
   const MAX_HEADINGS = 20;
   const MAX_ELEMENTS = 50;

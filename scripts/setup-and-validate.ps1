@@ -193,7 +193,7 @@ try {
     Pass "Existing local API responded at $healthUrl"
     Write-Host ("Health response: " + ($health | ConvertTo-Json -Compress -Depth 4))
 } catch {
-    Warn "No responding AETHER API found at $healthUrl. This is normal before startup; run the start script to check the live endpoint."
+    Warn "No responding AETHER API found at $healthUrl. This is normal: the API backend is optional for terminal use. Start it with .\scripts\start-windows.ps1 only for Android/remote clients."
 }
 
 Write-Section 'Summary'
@@ -206,14 +206,15 @@ Write-Host 'Setup and local checks completed. This does not prove provider conne
 Write-Host ''
 Write-Host 'Next steps:'
 Write-Host '  1. Review local .env; keep all API keys and tokens private.'
-Write-Host '  2. Start AETHER with: .\scripts\start-windows.ps1'
-Write-Host '  3. Open http://127.0.0.1:8000 and test chat/voice manually.'
-Write-Host '  4. For the floating robot: .\.venv\Scripts\python.exe aether_cli.py'
-Write-Host '  5. For a live voice call: .\.venv\Scripts\python.exe aether_cli.py call'
+Write-Host '  2. Open a NEW terminal and start the terminal assistant from any folder with: aether'
+Write-Host '     (or run .\scripts\start-aether-terminal.ps1 in this window)'
+Write-Host '  3. In the floating robot press v for a live voice call, or run: aether call'
+Write-Host '  4. Terminal chat and controls: aether ask "set volume to 30" / aether laptop status'
+Write-Host '  5. Optional HTTP API backend for Android/remote clients: .\scripts\start-windows.ps1'
 Write-Host '  6. For Android, build/install the separate APK and test on a physical device.'
 
 if ($StartAfterSetup) {
-    Write-Section 'Starting AETHER'
-    $startScript = Join-Path -Path $RepoRoot -ChildPath 'scripts\start-windows.ps1'
+    Write-Section 'Starting AETHER terminal'
+    $startScript = Join-Path -Path $RepoRoot -ChildPath 'scripts\start-aether-terminal.ps1'
     & $startScript
 }

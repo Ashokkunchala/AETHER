@@ -18,7 +18,7 @@ integration status in one read-only call.
 | Reminders | `POST /api/reminders`, `GET /api/reminders`, `POST /api/reminders/{id}/complete` | Recurrence: none/daily/weekly/monthly. Due reminders become cross-device notifications automatically. |
 | Calendar | `POST /api/integrations/calendar/proposals`, `POST /api/integrations/approvals/{id}/approve` | Create, update and delete on Google Calendar, each only after explicit approval. Local drafts: `POST /api/life/events`. |
 | To-do manager | `POST /api/life/tasks`, `PATCH /api/life/tasks/{id}`, `GET /api/life/tasks` | Priorities 1-5, statuses open/in_progress/done/postponed, timezone-aware due dates. |
-| Notes | `POST /api/life/notes`, `GET /api/life/notes` | Kinds: personal, meeting, voice, work. Browser dictation is on the `/life` page. |
+| Notes | `POST /api/life/notes`, `GET /api/life/notes` | Kinds: personal, meeting, voice, work. Dictation is available in the terminal voice call and the Android app; the browser `/life` page was removed. |
 | Email | `GET /api/integrations/gmail/messages`, `POST /api/integrations/gmail/summarize`, `POST /api/integrations/gmail/drafts` + approval | Read and summarize need the Google connection (`GET /api/integrations/google/connect`). Sending happens only after approval of the exact draft. |
 | WhatsApp | `POST /api/integrations/whatsapp/drafts` + approval | Requires the WhatsApp Cloud API settings. Nothing sends without approval. |
 | Contacts | `GET /api/contacts/search` | Explicit read-only Google Contacts opt-in. No edits, merges or sends. |

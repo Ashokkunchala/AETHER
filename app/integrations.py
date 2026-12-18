@@ -598,11 +598,14 @@ def _gmail_text(payload: dict) -> str:
 @router.post("/gmail/summarize", dependencies=[Depends(require_device_token)])
 async def summarize_gmail(item: GmailSummaryRequest):
     from app.ai_providers import build_openai_messages, complete_chat, configured_provider_order
+    from app.usage import ensure_budget_allows
 
     cfg = get_settings()
     providers = configured_provider_order(cfg)
     if not providers:
         raise HTTPException(503, "Configure an AI provider before requesting email summaries.")
+    # Outside the try below so a 429 budget block is not rewritten as a 502.
+    ensure_budget_allows()
     listing = await _google(
         "GET",
         "/gmail/v1/users/me/messages",
@@ -650,6 +653,7 @@ async def summarize_gmail(item: GmailSummaryRequest):
             ),
             0.2,
             client,
+            source="gmail_summarize",
         )
     except Exception as exc:
         raise HTTPException(502, "Email summarization failed.") from exc

@@ -217,6 +217,14 @@ try {
         Write-Host "Keeping existing .env credentials and settings." -ForegroundColor Green
     }
 
+    $terminalInstaller = Join-Path $installRoot "scripts\install-aether-terminal.ps1"
+    if (-not (Test-Path -LiteralPath $terminalInstaller -PathType Leaf)) {
+        throw "Terminal launcher installer is missing from the installed package."
+    }
+    Write-Host ""
+    Write-Host "Installing the global 'aether' terminal command..." -ForegroundColor Cyan
+    & $terminalInstaller
+
     $sessionScript = Join-Path $installRoot "scripts\start-aether-session.ps1"
     if (-not (Test-Path $sessionScript)) {
         throw "Startup script is missing from installed package."
@@ -228,7 +236,7 @@ try {
     $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Limited
     $taskSettings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 
-    Register-ScheduledTask -TaskName "AETHER Personal AI" -Action $action -Trigger $trigger -Principal $principal -Settings $taskSettings -Description "Starts the local AETHER assistant after this user signs in." -Force | Out-Null
+    Register-ScheduledTask -TaskName "AETHER Personal AI" -Action $action -Trigger $trigger -Principal $principal -Settings $taskSettings -Description "Starts the local AETHER terminal assistant after this user signs in." -Force | Out-Null
 
     Write-Host ""
     Write-Host "Verifying the installation (aether doctor)..." -ForegroundColor Cyan
@@ -239,11 +247,11 @@ try {
         Write-Host "Verification passed." -ForegroundColor Green
     }
 
-    Write-Host "Installation complete. Starting AETHER..." -ForegroundColor Green
+    Write-Host "Installation complete. Starting AETHER terminal..." -ForegroundColor Green
     & $sessionScript
 
-    Write-Host "AETHER will start after you sign in to Windows."
-    Write-Host "UI: http://127.0.0.1:8000"
+    Write-Host "AETHER starts in a terminal window when you sign in to Windows."
+    Write-Host "Global command: aether (open a new terminal, change to any folder, then run: aether)"
     Write-Host "Installed at: $installRoot"
     Write-Host "Disable auto-start by disabling the AETHER Personal AI task in Task Scheduler."
     Write-Host "Uninstall with: .\scripts\uninstall-aether.ps1 -RemoveFiles"

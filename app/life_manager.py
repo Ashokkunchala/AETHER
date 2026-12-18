@@ -23,6 +23,7 @@ from app.config import Settings, get_settings
 from app.personal_data import require_device_token
 from app.personal_reports import _zone, today_plan
 from app.personal_reports import router as reports_router
+from app.usage import ensure_budget_allows
 
 router = APIRouter(prefix="/api/life", tags=["AETHER life manager"])
 
@@ -404,8 +405,11 @@ def generate_ai_daily_plan(item: AIPlanRequest, request: Request):
         "do not claim anything was added to a calendar or task list."
     )
     messages = build_openai_messages(system, [], json.dumps(context, ensure_ascii=False))
+    # Outside the try below so a 429 budget block is not rewritten as a 502.
+    ensure_budget_allows()
     try:
-        model, answer = complete_chat(cfg, providers, messages, 0.2, gemini_client=gemini_client)
+        model, answer = complete_chat(cfg, providers, messages, 0.2,
+                                      gemini_client=gemini_client, source="life_ai_plan")
     except Exception as exc:
         raise HTTPException(502, "AETHER could not generate the daily plan.") from exc
     return {"date": item.plan_date, "timezone": item.timezone, "model": model,

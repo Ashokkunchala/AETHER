@@ -103,7 +103,7 @@ def test_complete_chat_falls_back_to_openrouter_when_gemini_fails(monkeypatch):
 
     captured = {}
 
-    def fake_chat(settings_arg, provider, messages, temperature=0.8):
+    def fake_chat(settings_arg, provider, messages, temperature=0.8, **kwargs):
         captured["provider"] = provider
         captured["messages"] = messages
         return "openai/gpt-4o-mini", "fallback reply"
@@ -171,7 +171,7 @@ def test_stream_chat_falls_back_before_emitting_text(monkeypatch):
 
         models = Models()
 
-    def fake_stream(settings_arg, provider, messages, temperature=0.8):
+    def fake_stream(settings_arg, provider, messages, temperature=0.8, **kwargs):
         yield "hello "
         yield "from groq"
 

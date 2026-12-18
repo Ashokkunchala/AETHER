@@ -18,11 +18,10 @@ if not exist "%~dp0.env" (
     exit /b 1
 )
 
-echo Starting backend on http://127.0.0.1:8000 ...
-echo Open http://127.0.0.1:8000 in your browser once it says "Uvicorn running".
-echo Close this window or press Ctrl+C to stop AETHER.
+echo Starting the AETHER terminal assistant...
+echo Press v for a voice call, space to pause, and q to quit.
 echo.
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\start-windows.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\start-aether-terminal.ps1"
 if errorlevel 1 (
     echo.
     echo [FAIL] AETHER failed to start. Check the messages above.

@@ -342,42 +342,6 @@ def test_voice_write_denied_when_client_disconnects(fake_live, monkeypatch, tmp_
     assert _reminders(tmp_path) == []
 
 
-def test_client_has_approval_prompt_that_denies_by_default():
-    from pathlib import Path
-    js = (Path(lv.__file__).parent / "static" / "live_voice.js").read_text(encoding="utf-8")
-    for needle in ('case "approval_request"', 'type:"approval"', "approve:approve===true", "textContent"):
-        assert needle in js
-    assert "innerHTML" not in js
-
-
-def test_client_drops_stale_audio_after_manual_interrupt():
-    from pathlib import Path
-    js = (Path(lv.__file__).parent / "static" / "live_voice.js").read_text(encoding="utf-8")
-    assert "if(dropAudioUntilTurnEnd)return;" in js
-    assert 'liveVoiceInterrupt").addEventListener("click",()=>{dropStaleAudio();' in js
-    assert js.count("endStaleAudioWindow()") >= 3  # turn_complete, interrupted, stop
-
-
-def test_client_approval_prompt_is_pinned_on_narrow_screens_and_counts_down():
-    from pathlib import Path
-    static = Path(lv.__file__).parent / "static"
-    js = (static / "live_voice.js").read_text(encoding="utf-8")
-    html = (static / "index.html").read_text(encoding="utf-8")
-    for needle in ("has-approval", "Auto-denies in", "preventScroll", 'textContent="Stop voice"'):
-        assert needle in js
-    assert "[role=alertdialog]{position:fixed" in html and "body.has-approval" in html
-    assert "backdrop-filter" not in html  # it would turn position:fixed into position:absolute
-
-
-def test_client_reconnects_only_after_unclean_drops_and_never_leaves_mic_on():
-    from pathlib import Path
-    js = (Path(lv.__file__).parent / "static" / "live_voice.js").read_text(encoding="utf-8")
-    assert "!userStopped&&!event.wasClean&&![4400,4401,4403,1013].includes(event.code)" in js
-    assert "attempt>4" in js and "1000*2**(attempt-1)" in js
-    assert "const abandoned=()=>userStopped||!socket||socket.readyState!==WebSocket.OPEN" in js
-    assert "does not remember what was said before the drop" in js
-
-
 @pytest.mark.parametrize(('mode', 'language', 'expected'), [
     ('calm', 'te', 'Mode: CALM'), ('funny', 'en', 'Mode: FUNNY'),
     ('unknown-untrusted-mode', 'auto', 'Mode: ASSISTANT'),

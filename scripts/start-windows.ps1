@@ -1,10 +1,12 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Start the AETHER HTTP backend for the browser UI on http://127.0.0.1:8000.
+    Start the optional AETHER HTTP API backend on http://127.0.0.1:8000.
 
 .DESCRIPTION
-    Idempotent launcher used by START-AETHER.bat:
+    Idempotent API launcher for Android, mobile, and remote clients. The
+    terminal assistant (`aether`) does not need this backend; START-AETHER.bat
+    launches the terminal instead.
 
       1. Verifies .venv\Scripts\python.exe and .env exist (clear error if not).
       2. If a healthy AETHER already answers on the requested URL, reports the
@@ -18,7 +20,7 @@
     use scripts\start-mobile.ps1 (private LAN over TLS).
 
 .PARAMETER Port
-    TCP port for the browser backend (default 8000).
+    TCP port for the HTTP API backend (default 8000).
 
 .PARAMETER BindAddress
     Local address to bind. Loopback only (default 127.0.0.1); 0.0.0.0 is
@@ -42,7 +44,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 if ($BindAddress -in @("0.0.0.0", "::", "[::]")) {
-    Write-Host "[FAIL] Refusing to bind $BindAddress - the browser backend stays on loopback." -ForegroundColor Red
+    Write-Host "[FAIL] Refusing to bind $BindAddress - the local API backend stays on loopback." -ForegroundColor Red
     Write-Host "       For the phone-facing LAN listener use: .\scripts\start-mobile.ps1 (HTTPS)." -ForegroundColor Yellow
     exit 1
 }
@@ -100,7 +102,7 @@ if (Test-AETHERHealthEndpoint -Url $baseUrl) {
         try { $ownerName = ": $((Get-Process -Id $ownerId).ProcessName), started $((Get-Process -Id $ownerId).StartTime.ToString('HH:mm:ss'))" } catch { }
     }
     Write-Host "[PASS] AETHER backend already running at $baseUrl (PID $ownerId$ownerName)" -ForegroundColor Green
-    Write-Host "       Open $baseUrl in your browser. To restart it, run:" -ForegroundColor DarkGray
+    Write-Host "       API docs: $baseUrl/docs. To restart it, run:" -ForegroundColor DarkGray
     if ($ownerId) { Write-Host "       Stop-Process -Id $ownerId -Force" -ForegroundColor DarkGray }
     exit 0
 }
@@ -123,8 +125,8 @@ if ($busyPid) {
 }
 
 # ------------------------------------------------------------------- start it
-Write-Host "Starting backend on $baseUrl ..." -ForegroundColor Cyan
-Write-Host "Open $baseUrl in your browser once it says 'Uvicorn running'." -ForegroundColor Cyan
+Write-Host "Starting AETHER HTTP API backend on $baseUrl ..." -ForegroundColor Cyan
+Write-Host "API reference: $baseUrl/docs (the terminal assistant does not require this backend)." -ForegroundColor Cyan
 
 Push-Location $root
 try {

@@ -34,12 +34,12 @@ polling exists but timing and actual delivery still require device acceptance.
 Sources: `app/life_manager.py`, `personal_data.py`, `integrations.py`,
 `provider_approvals.py`, `personal_contacts.py`, `personal_documents.py`,
 `personal_research.py`; [integration guide](AETHER-INTEGRATIONS.md),
-[personal tool chat](PERSONAL-TOOL-CHAT.md), [note capture](NOTE-CAPTURE.md).
+[personal tool chat](PERSONAL-TOOL-CHAT.md), [note capture (removed browser page)](NOTE-CAPTURE.md).
 
 ## 2. Friend and voice
 
 Conversation styles, English/Telugu choices, explicit memory and bounded chat
-context, browser/native voice controls, interruption controls and conversational
+context, terminal/native voice controls, interruption controls and conversational
 prompts exist. Provider model availability, accent/code-switching quality,
 latency, microphone/speaker routing and reconnect behavior need real acceptance.
 Voice input can use external speech/model services; it is not wholly offline.
@@ -49,7 +49,7 @@ control of arbitrary music applications. Always-on/background wake-word behavior
 is not implemented as unrestricted Android listening. No claim of human feelings
 or inferred emotional diagnosis is made.
 
-Sources: `app/personality.py`, `app/live_voice.py`, `app/static/live_voice.js`,
+Sources: `app/personality.py`, `app/live_voice.py`, `aether_cli.py`,
 `aether/personality_modes.py`; [voice/interface](REALTIME-VOICE-AND-INTERFACE.md),
 [companion style](COMPANION-STYLE.md).
 

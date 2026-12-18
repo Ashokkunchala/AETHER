@@ -52,6 +52,13 @@ function makeDocument(overrides = {}) {
   };
 }
 
+test('re-injection does not register a second message listener', () => {
+  const { sandbox, listeners } = loadContentScript();
+  assert.equal(listeners.length, 1);
+  runInNewContext(source, sandbox, { filename: 'content.js' });
+  assert.equal(listeners.length, 1);
+});
+
 function loadContentScript({ document, location, window: windowOverride } = {}) {
   const listeners = [];
   const sandbox = {

@@ -2,6 +2,7 @@ import asyncio
 import hashlib
 import subprocess
 import sys
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -126,7 +127,11 @@ def test_success_observed_bytes_not_wheel_validation(project, monkeypatch):
         assert kwargs["stdout"] == subprocess.DEVNULL and kwargs["stderr"] == subprocess.DEVNULL
         assert "AWS_SECRET_ACCESS_KEY" not in kwargs["env"] and "PYTHONPATH" not in kwargs["env"]
         assert kwargs["env"]["PYTHONNOUSERSITE"] == "1"
-        (out / "example-1-py3-none-any.whl").write_bytes(data)
+        # Separate creation and last-write timestamps (Windows exposes different
+        # st_ctime semantics through path stats vs handle stats).
+        with open(out / "example-1-py3-none-any.whl", "wb") as stream:
+            time.sleep(0.02)
+            stream.write(data)
         return SimpleNamespace(returncode=0)
 
     monkeypatch.setattr(mod.subprocess, "run", fake)

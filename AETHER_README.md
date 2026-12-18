@@ -39,7 +39,7 @@ by default. Music media keys are global key signals, not verified app/track
 playback; absolute play/pause is refused when playback state is unknown.
 
 Conversation context is bounded, not a recording of everything. Backend saved
-memories are separate from browser chat history and live voice sessions.
+memories are separate from terminal chat context and live voice sessions.
 External mail/calendar/WhatsApp actions require configured providers and their
 own reviewed approvals. Do not infer connection or successful delivery from a
 screen or test. Keep secrets in the local configuration and the backend private.

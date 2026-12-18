@@ -17,8 +17,7 @@ from pathlib import Path
 import psutil
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, StreamingResponse
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import StreamingResponse
 from google import genai
 from pydantic import BaseModel, Field
 
@@ -50,11 +49,12 @@ from app.personal_research import router as research_router
 from app.personality import SYSTEM_INSTRUCTIONS, language_instruction, mode_instruction
 from app.scheduler import ScheduleRunner
 from app.schemas import ChatRequest, ChatResponse
+from app.usage import ensure_budget_allows
+from app.usage_api import router as usage_router
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("aether")
 settings = get_settings()
-STATIC_DIR = Path(__file__).parent / "static"
 
 
 @asynccontextmanager
@@ -81,7 +81,6 @@ app = FastAPI(
     version="0.4.0",
     lifespan=lifespan,
 )
-app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 app.include_router(personal_data_router)
 app.include_router(life_manager_router)
 app.include_router(personal_dashboard_router)
@@ -93,6 +92,8 @@ app.include_router(live_voice_router)
 app.include_router(companion_router)
 app.include_router(mentor_router)
 app.include_router(devops_router)
+# Local AI usage metering and daily cost budget (see app/usage.py).
+app.include_router(usage_router)
 # Add first so security headers and CORS still wrap early 413 responses.
 app.add_middleware(RequestBodyLimitMiddleware, max_bytes=DEFAULT_API_BODY_LIMIT)
 app.add_middleware(
@@ -110,27 +111,6 @@ app.add_middleware(
 app.add_middleware(SecurityHeadersMiddleware)
 
 
-@app.get("/", include_in_schema=False)
-def home():
-    return FileResponse(STATIC_DIR / "index.html")
-
-
-@app.get("/static/live_voice.js", include_in_schema=False)
-def live_voice_client():
-    """The live voice client script that index.html loads."""
-    return FileResponse(STATIC_DIR / "live_voice.js", media_type="application/javascript")
-
-
-@app.get("/dashboard", include_in_schema=False)
-def dashboard():
-    return FileResponse(STATIC_DIR / "dashboard.html")
-
-
-@app.get("/life", include_in_schema=False)
-def life_manager():
-    return FileResponse(STATIC_DIR / "life-manager.html")
-
-
 @app.get("/health")
 def health() -> dict:
     return {
@@ -143,6 +123,7 @@ def health() -> dict:
 @app.post("/api/chat", response_model=ChatResponse)
 def chat(request: ChatRequest, authorization: str | None = Header(default=None)) -> ChatResponse:
     require_api_token(authorization)
+    ensure_budget_allows()
     client = getattr(app.state, "gemini_client", None)
     provider_order = configured_provider_order(settings)
     if client is not None and "gemini" not in provider_order:
@@ -164,7 +145,8 @@ def chat(request: ChatRequest, authorization: str | None = Header(default=None))
         if memory_instruction:
             system_instruction += "\n\n" + memory_instruction
         messages = build_openai_messages(system_instruction, request.history, request.message)
-        model_id, reply = complete_chat(settings, provider_order, messages, 0.8, gemini_client=client)
+        model_id, reply = complete_chat(settings, provider_order, messages, 0.8,
+                                        gemini_client=client, source="chat")
         return ChatResponse(reply=reply, model=model_id, language=request.language)
     except HTTPException:
         raise
@@ -176,6 +158,7 @@ def chat(request: ChatRequest, authorization: str | None = Header(default=None))
 def chat_stream(request: ChatRequest, authorization: str | None = Header(default=None)):
     """Stream authenticated AI text (Gemini/OpenRouter/Groq) as server-sent events."""
     require_api_token(authorization)
+    ensure_budget_allows()
     client = getattr(app.state, "gemini_client", None)
     provider_order = configured_provider_order(settings)
     if client is not None and "gemini" not in provider_order:
@@ -199,7 +182,8 @@ def chat_stream(request: ChatRequest, authorization: str | None = Header(default
     messages = build_openai_messages(system_instruction, request.history, request.message)
 
     def events():
-        for event in stream_chat(settings, provider_order, messages, 0.8, gemini_client=client):
+        for event in stream_chat(settings, provider_order, messages, 0.8,
+                                 gemini_client=client, source="chat"):
             yield "data: " + json.dumps(event, ensure_ascii=False) + "\n\n"
 
     return StreamingResponse(events(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
@@ -223,7 +207,7 @@ class NutritionCoachRequest(BaseModel):
 
 @app.get("/api/performance")
 def performance(_=Depends(require_device_token)) -> dict:
-    """Return a minimal authenticated snapshot of host performance for the local dashboard."""
+    """Return a minimal authenticated snapshot of host performance for local clients."""
     vm = psutil.virtual_memory()
     try:
         disk = psutil.disk_usage(str(Path.home().anchor or "/"))
@@ -278,6 +262,7 @@ def read_provider_health(_=Depends(require_device_token)) -> dict:
 
 @app.post("/api/coach/workout")
 def workout_coach(request: WorkoutCoachRequest, _=Depends(require_device_token)):
+    ensure_budget_allows()
     client = getattr(app.state, "gemini_client", None)
     provider_order = configured_provider_order(settings)
     if client is not None and "gemini" not in provider_order:
@@ -294,7 +279,8 @@ def workout_coach(request: WorkoutCoachRequest, _=Depends(require_device_token))
     )
     try:
         messages = build_openai_messages(SYSTEM_INSTRUCTIONS, [], prompt)
-        _, reply = complete_chat(settings, provider_order, messages, 0.4, gemini_client=client)
+        _, reply = complete_chat(settings, provider_order, messages, 0.4,
+                                 gemini_client=client, source="coach_workout")
         if not reply:
             raise HTTPException(status_code=502, detail="The AI returned an empty coaching response.")
         return {"plan": reply, "disclaimer": "General fitness information only; stop if you feel pain or unusual symptoms."}
@@ -307,6 +293,7 @@ def workout_coach(request: WorkoutCoachRequest, _=Depends(require_device_token))
 
 @app.post("/api/coach/nutrition")
 def nutrition_coach(request: NutritionCoachRequest, _=Depends(require_device_token)):
+    ensure_budget_allows()
     client = getattr(app.state, "gemini_client", None)
     provider_order = configured_provider_order(settings)
     if client is not None and "gemini" not in provider_order:
@@ -323,7 +310,8 @@ def nutrition_coach(request: NutritionCoachRequest, _=Depends(require_device_tok
     )
     try:
         messages = build_openai_messages(SYSTEM_INSTRUCTIONS, [], prompt)
-        _, reply = complete_chat(settings, provider_order, messages, 0.4, gemini_client=client)
+        _, reply = complete_chat(settings, provider_order, messages, 0.4,
+                                 gemini_client=client, source="coach_nutrition")
         if not reply:
             raise HTTPException(status_code=502, detail="The AI returned an empty nutrition response.")
         return {"suggestions": reply, "disclaimer": "General nutrition information only; not medical advice."}

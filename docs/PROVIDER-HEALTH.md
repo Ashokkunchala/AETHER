@@ -34,18 +34,16 @@ not route traffic, change provider configuration, estimate cost, predict
 availability, guarantee privacy properties or prove that a configured provider
 will work on the next request.
 
-## Dashboard panel
+## API and tool access
 
-The Command Center dashboard (`/dashboard`) shows the same summary behind a
-"Refresh recorded summary" button in its AI providers panel. The button sends
-the session token to `/api/provider/health` and renders the response with
-`textContent`, so provider or model names cannot inject markup. Changing the
-token invalidates in-flight responses, so values fetched under a previous
-token are never displayed.
+The same summary is available at `GET /api/provider/health` (bearer token) and
+through the SAFE `provider_health_summary` tool in the terminal brain. Both
+return recorded attempts, success rate, measured latency and the latest
+retained result only. The browser dashboard that previously rendered this
+summary was removed with the terminal-only release.
 
-The panel repeats the recorded-only boundary: no live provider, quota or
-billing call is made, and the latest retained result is not current account
-health.
+The recorded-only boundary still applies: no live provider, quota or billing
+call is made, and the latest retained result is not current account health.
 
 ## Verification
 

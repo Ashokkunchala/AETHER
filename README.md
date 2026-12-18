@@ -4,7 +4,7 @@ A multi-provider personal assistant prototype for Indian English and Telugu, sup
 
 Current purpose and capability status live in [docs/AETHER-CHARTER.md](docs/AETHER-CHARTER.md).
 
-> **Status: multi-component prototype, not a complete AETHER yet.** This repository contains a local Gemini chat UI, authenticated SQLite APIs for explicit memories/reminders/workout logs, a first live web-search adapter, a restricted Windows helper, and a native Android starter screen. The branch has automated Python, Windows installer, static-analysis, and Android build checks. A CI build does not replace physical-device acceptance testing. Public cloud deployment is not safe yet.
+> **Status: multi-component prototype, not a complete AETHER yet.** This repository contains a terminal-first local Gemini assistant (floating robot, streamed CLI chat, live voice call), authenticated SQLite APIs for explicit memories/reminders/workout logs, a first live web-search adapter, a restricted Windows helper, and a native Android starter screen. The branch has automated Python, Windows installer, static-analysis, and Android build checks. A CI build does not replace physical-device acceptance testing. Public cloud deployment is not safe yet.
 
 ## One-file Windows installer
 
@@ -15,7 +15,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\INSTALL-AETHER.ps1
 ```
 
-The installer downloads this branch, installs Python (using winget if needed), installs dependencies, asks for your Gemini key (OpenRouter/Groq are optional), creates local secrets, and registers a Windows sign-in task. After sign-in it starts the local backend, opens the browser UI, and opens the terminal assistant. It does not run as administrator or expose the server beyond localhost.
+The installer downloads this branch, installs Python (using winget if needed), installs dependencies, asks for your Gemini key (OpenRouter/Groq are optional), creates local secrets, installs the global `aether` terminal command, and registers a Windows sign-in task. After sign-in it opens the terminal assistant; no browser UI or local backend is needed. It does not run as administrator or expose a server beyond localhost.
 
 ### One-click .exe installer (no PowerShell)
 
@@ -33,7 +33,7 @@ Then double-click **`dist\AETHER-Setup.exe`** — it embeds `INSTALL-AETHER.ps1`
 - It is unsigned: SmartScreen may show "Windows protected your PC" — click **More info > Run anyway**.
 - Rebuild any time with `.\scripts\build-installer-exe.ps1` (add `-OutFile` to choose the destination, e.g. the Desktop).
 
-In the browser, enter your generated `AETHER_API_TOKEN` from the installed `.env` file once. If you choose **Remember device token on this browser**, it is stored in browser local storage for convenience; this is less secure than session-only entry. Then click **Start Live Voice** and grant microphone permission. Voice is not silently activated on boot; the explicit start control is intentional.
+Open a new terminal and run `aether`. Press `v` in the floating robot to start a live Gemini voice call (or run `aether call`). Voice is never activated silently on boot: the microphone opens only when you press `v` or run `aether call`.
 
 **Android is a separate APK**, not installable by the Windows script. Build it on this machine with `.\scripts\setup-android.ps1` (add `-Install` to push it to a USB-connected phone), or get the debug APK from the successful [Android build artifact](https://github.com/Ashokkunchala/AETHER/actions). Install it on Android and configure your private HTTPS backend. Android 14 restricts starting microphone foreground services from boot, so the phone app cannot safely promise automatic always-listening voice after reboot; launch the app and start voice explicitly.
 
@@ -43,8 +43,8 @@ Double-click entry points in the repository root. Each one sets the process exec
 
 | File | Does | Result |
 | --- | --- | --- |
-| `INSTALL_AETHER.bat` | **Install + run (Windows)** | Creates `.venv`, installs dependencies, writes `.env` with random secrets, asks for your Gemini key, runs `aether doctor`, then offers to start the backend on `http://127.0.0.1:8000`. |
-| `START-AETHER.bat` | **Run (Windows)** | Starts the local HTTP backend + browser UI (already installed). |
+| `INSTALL_AETHER.bat` | **Install + run (Windows)** | Creates `.venv`, installs dependencies, writes `.env` with random secrets, asks for your Gemini key, installs the global `aether` terminal command, runs `aether doctor`, then offers to start the floating robot terminal. |
+| `START-AETHER.bat` | **Run (Windows)** | Starts the floating robot terminal assistant (already installed). |
 | `SETUP-MOBILE.bat` | **Install + run (Windows + Android)** | Installs the Python environment if missing, mints the LAN HTTPS certificate, builds `app-debug.apk` (optionally installs it over USB), opens the firewall port for TCP 8443, prints the phone-side steps without exposing secrets, and starts the HTTPS backend. |
 | `START-MOBILE.bat` | **Run (phone backend)** | Serves `https://<LAN-IP>:8443` for the Android app (already installed). Keep the window open; Ctrl+C stops it. |
 
@@ -52,10 +52,11 @@ Equivalent PowerShell (same behaviour, scriptable):
 
 ```powershell
 Set-ExecutionPolicy -Scope Process Bypass
-.\scripts\setup-windows.ps1    # = INSTALL_AETHER.bat
-.\scripts\start-windows.ps1    # = START-AETHER.bat
-.\scripts\setup-mobile.ps1     # = SETUP-MOBILE.bat   (add -Install for USB)
-.\scripts\start-mobile.ps1     # = START-MOBILE.bat
+.\scripts\setup-windows.ps1           # = INSTALL_AETHER.bat (installs global aether)
+.\scripts\start-aether-terminal.ps1   # = START-AETHER.bat
+.\scripts\setup-mobile.ps1            # = SETUP-MOBILE.bat   (add -Install for USB)
+.\scripts\start-mobile.ps1            # = START-MOBILE.bat
+.\scripts\start-windows.ps1           # optional HTTP API backend (Android/remote clients)
 ```
 
 Prove the phone-facing stack end to end (boots uvicorn with TLS, verifies the certificate chain and hostname, then checks `GET /health` returns 200):
@@ -91,6 +92,30 @@ internet. For Android, use the dedicated private-LAN HTTPS flow in
 
 ## Start here
 
+### Global terminal command (`aether`)
+
+Install the global command once; `setup-windows.ps1` already runs this step. It writes `aether.cmd` for PowerShell/CMD and an `aether` shell launcher for Git Bash into `%LOCALAPPDATA%\Programs\AETHER\bin`, prepends that directory to your per-user PATH without `setx` truncation, and verifies the launcher by running `aether --help`.
+
+```powershell
+# Install / repair the global terminal command
+.\scripts\install-aether-terminal.ps1
+
+# Remove the launchers and the per-user PATH entry
+.\scripts\install-aether-terminal.ps1 -Remove
+```
+
+Open a **new** terminal (or refresh PATH in the current one) and run `aether` from any folder:
+
+```powershell
+aether                # floating robot terminal (press v for a live voice call)
+aether --help         # every terminal command
+aether ask "what's my battery level?"
+aether call           # start a live Gemini voice call immediately
+aether command-center # cinematic terminal command centre
+```
+
+The local assistant (robot, `ask`, `call`, laptop/Android control) runs directly from `.venv` and needs no backend process. Start the optional HTTP API backend with `aether serve` (or `.\scripts\start-windows.ps1`) only for Android/remote clients; it serves APIs and `/docs`, not a browser UI.
+
 ### AETHER global cinematic terminal (Windows)
 
 The cinematic terminal command centre is a separate, on-demand interface. It does not replace PowerShell, CMD, Windows Terminal, or the user's shell. It opens in its own terminal window and shares the existing AETHER assistant brain, tool registry, and approval prompts.
@@ -114,52 +139,35 @@ See [AETHER integrations and daily automation](docs/AETHER-INTEGRATIONS.md) for 
 
 ### AETHER personal life manager
 
-Open `http://127.0.0.1:8000/life` after starting the authenticated AETHER server. The responsive workspace includes:
-
-- Today dashboard with open/overdue task counts, notes, monthly expenses and priority snapshot.
-- Persistent tasks with priority, timezone-aware deadlines, completion and one-day postponement.
-- Reminders using the existing reminder API, plus calendar event drafts stored locally.
-- Personal, meeting, work and voice-transcript notes.
-- Expense capture and monthly category totals in INR.
-- Travel and shopping request preparation, with live research handed to the AETHER assistant.
-- Google Calendar and Gmail OAuth integration, with calendar changes and email sends gated by approval.
-- Official WhatsApp Business Cloud API message drafts with approval-gated sending.
-- Authorized TXT, Markdown, LOG, PDF and DOCX folder search.
-- AI daily-plan proposals, proactive reminder notifications, Android notification polling and native Windows toast delivery.
-
-All life-manager and integration API routes require the authenticated device token. The token is held in browser `sessionStorage` for the current tab only. Configure provider credentials in `.env` using [the integration setup guide](docs/AETHER-INTEGRATIONS.md). Calendar changes, Gmail sends and WhatsApp sends are queued for explicit approval. Documents are searched only in folders listed in `DOCUMENT_ALLOWED_ROOTS`.
+The life-manager features are served by authenticated `/api/life/...` routes after you start the optional backend with `aether serve`. They include persistent tasks with priority, timezone-aware deadlines, completion and one-day postponement; reminders; notes; expenses and monthly category totals in INR; calendar event drafts; daily-plan proposals; and Google Calendar/Gmail and WhatsApp integration endpoints with approval-gated sends. Every route requires the bearer token. Authorized TXT, Markdown, LOG, PDF and DOCX search is limited to folders listed in `DOCUMENT_ALLOWED_ROOTS`. There is no browser workspace; use the terminal assistant or an authenticated API client. Configure provider credentials in `.env` using [the integration setup guide](docs/AETHER-INTEGRATIONS.md). Calendar changes, Gmail sends and WhatsApp sends are queued for explicit approval.
 
 ### Terminal clients
 
-There are two independent terminal chat clients. The default one needs **any one** of `GEMINI_API_KEY`, `OPENROUTER_API_KEY` or `GROQ_API_KEY` — it drives the same local tool-calling brain the browser uses, with no backend process, and automatically falls back through every configured provider (`AETHER_AI_PROVIDER` controls the order, default `auto`). The floating robot animation itself needs no key. Press `v` in the robot (or run `aether call`) to add a live Gemini voice call, which needs `GEMINI_API_KEY`.
+There are two independent terminal chat clients. The default one needs **any one** of `GEMINI_API_KEY`, `OPENROUTER_API_KEY` or `GROQ_API_KEY` — it drives the same local tool-calling brain exposed by the WebSocket API, with no backend process, and automatically falls back through every configured provider (`AETHER_AI_PROVIDER` controls the order, default `auto`). The floating robot animation itself needs no key. Press `v` in the robot (or run `aether call`) to add a live Gemini voice call, which needs `GEMINI_API_KEY`.
 
 ```powershell
-# Floating robot (the default command) with laptop CPU/RAM/battery/disk gauges.
+# After running scripts\install-aether-terminal.ps1 (also done by setup):
+aether                                  # floating robot with laptop CPU/RAM/battery/disk gauges
+aether call                             # live voice call: speak immediately, no "Hey AETHER" wake word
+aether ask "what's my battery level?"   # one-shot or interactive streamed chat
+aether laptop status                    # direct device control, no model required
+aether android devices
+aether tools                            # list registered tools by category
+
+# Without the global command, the same entry point is:
 .\.venv\Scripts\python.exe aether_cli.py
-
-# Live voice call: speak immediately, no "Hey AETHER" wake word.
-.\.venv\Scripts\python.exe aether_cli.py call
-
-# One-shot or interactive chat in the current pane (streams as it thinks).
-.\.venv\Scripts\python.exe aether_cli.py ask "what's my battery level?"
-
-# Direct device control, no model required.
-.\.venv\Scripts\python.exe aether_cli.py laptop status
-.\.venv\Scripts\python.exe aether_cli.py android devices
-
-# List the 139 registered tools by category.
-.\.venv\Scripts\python.exe aether_cli.py tools
 ```
 
 To launch the robot automatically at sign-in, run `.\scripts\install-aether-startup.ps1` (add `-Call` to start a live call at sign-in, or `-Remove` to delete the shortcut). The microphone stays closed in the default mode until you press `v`.
 
-`aether_cli.py chat` is the **backend** client: it requires `AETHER_API_TOKEN` and a running `aether_cli.py serve`, and streams from the authenticated HTTP API. Use it when you want the browser's memory/reminder/coaching context in the terminal. Both clients read `AETHER_API_URL` if set and only send a token to HTTPS endpoints or localhost.
+`aether chat` is the **backend** client: it requires `AETHER_API_TOKEN` and a running `aether serve`, and streams from the authenticated HTTP API. Use it when you want the backend's memory/reminder/coaching context in the terminal. Both clients read `AETHER_API_URL` if set and only send a token to HTTPS endpoints or localhost.
 
 - [Master Codex implementation brief](docs/CODEX-IMPLEMENTATION-PROMPT.md) — product vision, roadmap, repository rules, testing, and delivery requirements
+- [Command and setup reference](docs/COMMAND-REFERENCE.md) — every `aether` command, flag, setup script, batch file and environment variable
 - [Windows setup](docs/SETUP-WINDOWS.md)
 - [Installation and live terminal microphone guide](docs/INSTALLATION-AND-LIVE-TERMINAL.md)
 - [Features and known limitations](docs/FEATURES.md)
-- [AETHER Command Center dashboard](app/static/dashboard.html) — responsive live performance dashboard
+- [Windows terminal guide](docs/WINDOWS-TERMINAL.md)
 - [Milestone plan](docs/NEXT-MILESTONES.md)
 - [Personal data APIs and AI coaching](docs/PERSONAL-DATA-API.md)
 - [Live web research](docs/WEB-RESEARCH.md)
@@ -183,15 +191,14 @@ To launch the robot automatically at sign-in, run `.\scripts\install-aether-star
 
 ### Backend and clients
 
-- FastAPI chat backend with Gemini, OpenRouter, and Groq text providers; choose a preferred provider or use automatic fallback. Provider keys stay on the server. Real-time audio remains on Gemini Live.
-- Live authenticated terminal chat (`python aether_cli.py chat`) against the HTTP backend, plus a streaming local chat (`python aether_cli.py ask`) and a floating robot animation (`python aether_cli.py robot`). Session context is held in process memory.
+- FastAPI chat and personal-data backend for Android/remote clients with Gemini, OpenRouter, and Groq text providers; choose a preferred provider or use automatic fallback. Provider keys stay on the server. Real-time audio remains on Gemini Live.
+- Live authenticated terminal chat (`aether chat`) against the HTTP backend, plus a streaming local chat (`aether ask`) and a floating robot animation (`aether` / `aether robot`). Session context is held in process memory.
 - Adaptive personality instructions and English/Telugu response preference.
-- Browser speech input (only when manually activated and supported) and browser text-to-speech.
-- Optional browser-local conversation history and local checklist.
+- Terminal-first client: floating robot with live voice call, streamed `aether ask` REPL, and backend `aether chat`; no browser UI or static assets are shipped.
 - SQLite-backed, token-protected APIs to create/list/edit/delete explicit memories, export personal data, create/list/complete reminders, manage saved checklist plans, schedule opt-in read-only system checks, and log/delete workouts.
 - Token-protected AI workout and general nutrition suggestion endpoints.
 - Token-protected user-triggered web search with source links.
-- Experimental Windows agent integrated with the local dashboard: authenticated status and user-confirmed HTTPS URL opening for allow-listed domains.
+- Experimental Windows agent integrated with the local API backend: authenticated status and user-confirmed HTTPS URL opening for allow-listed domains.
 - Optional Windows toast reminder worker that polls the local backend while its process is running.
 - Native Kotlin/Jetpack Compose Android client with HTTPS health check, master-token-backed device pairing and confirmed revocation, Android Keystore-encrypted device token/backend URL/device ID, authenticated chat, user-started full-duplex Live Voice, tap-to-speak fallback, explicit memory review/save/delete, recurring reminders, and opt-in WorkManager notifications. Pairing and Android changes still need build and physical-device verification.
 - Python API tests and GitHub Actions test/build workflows.
@@ -220,7 +227,7 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 notepad .env
 ```
 
-The setup script verifies Python 3.11+, creates the virtual environment, installs dependencies, generates the local secrets in `.env`, and finishes with a `aether doctor` health check.
+The setup script verifies Python 3.11+, creates the virtual environment, installs dependencies, generates the local secrets in `.env`, installs the global `aether` terminal command, and finishes with an `aether doctor` health check.
 
 In the local `.env`, set at least one AI provider key (`GEMINI_API_KEY`, `OPENROUTER_API_KEY` or `GROQ_API_KEY` — optionally set `AETHER_AI_PROVIDER` to `gemini`, `openrouter`, `groq` or `auto` to pick the order) and replace the example `AETHER_API_TOKEN` with a random secret generated using:
 
@@ -228,24 +235,25 @@ In the local `.env`, set at least one AI provider key (`GEMINI_API_KEY`, `OPENRO
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
-Keep `HOST=127.0.0.1`. Save `.env`, then start:
+Keep `HOST=127.0.0.1`. Save `.env`, open a new terminal so PATH includes the global command, then run:
 
 ```powershell
-.\scripts\start-windows.ps1
+aether
 ```
 
-Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Open the responsive [AETHER Command Center dashboard](http://127.0.0.1:8000/dashboard) for live authenticated CPU/RAM/disk/battery telemetry and charts (enter your local device token). API docs: [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs).
+The default command opens the floating robot terminal; press `v` for a live voice call, `space` to pause and `q` to quit. The optional HTTP API backend for Android/remote clients is started separately with `aether serve`, which exposes API docs at [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs) while running; it does not serve a browser UI.
 
-The local assistant (robot, `ask`, laptop/android control) works without starting the backend — only one provider key (`GEMINI_API_KEY`, `OPENROUTER_API_KEY` or `GROQ_API_KEY`) is required:
+The local assistant (robot, `ask`, `call`, laptop/Android control) runs without starting the backend and needs only one provider key (`GEMINI_API_KEY`, `OPENROUTER_API_KEY` or `GROQ_API_KEY`):
 
 ```powershell
-.\.venv\Scripts\python.exe aether_cli.py           # floating robot (press v to call)
-.\.venv\Scripts\python.exe aether_cli.py call      # live voice call, no wake word
-.\.venv\Scripts\python.exe aether_cli.py ask "set volume to 30"
-.\.venv\Scripts\python.exe aether_cli.py laptop status
+aether                                # floating robot (press v to call)
+aether call                           # live voice call, no wake word
+aether ask "set volume to 30"
+aether laptop status
+.\.venv\Scripts\python.exe aether_cli.py   # same commands without the global shim
 ```
 
-`aether_cli.py serve` boots the HTTP + WebSocket backend (`/`, `/ws`, personal-data APIs).
+`aether serve` boots the optional HTTP + WebSocket API backend (`/ws`, `/docs`, personal-data APIs). It does not serve a browser UI.
 
 Run tests:
 
@@ -256,12 +264,12 @@ Run tests:
 ## API overview
 
 - `GET /health` — health check.
-- `GET /` — browser chat UI.
 - `POST /api/chat` — Gemini chat returning JSON; requires the configured bearer token.
-- `POST /api/chat/stream` — Gemini chat streamed as server-sent events for the browser; uses the same bearer token. Keep the service local until production security is completed.
+- `POST /api/chat/stream` — Gemini chat streamed as server-sent events for API clients; uses the same bearer token. Keep the service local until production security is completed.
 - `POST /api/ws-ticket` + `WS /ws?ticket=…` — exchange a bearer token for a 60-second, single-use WebSocket ticket, then use it for realtime streamed text, tool lifecycle events, and interactive tool confirmation. Remote clients cannot self-approve sensitive actions.
 - Token-protected APIs: `/api/memories`, `/api/reminders`, `/api/workouts`, `/api/research`, `/api/coach/workout`, and `/api/coach/nutrition`.
 - `GET /docs` — local API reference.
+- No browser UI is served: `/`, `/dashboard`, `/life`, and `/static/*` return 404.
 
 ## Security rules
 
@@ -282,8 +290,9 @@ commands/packages, configuration variable names, stored settings, installer file
 and Windows scheduled-task identities remain unchanged so existing installations keep
 working. Product display names are being updated without moving saved data.
 
-The browser wake phrase is **Hey Aether**. The separate local neural wake detector still
-uses the built-in pre-trained detector, with its original spoken trigger
-(not "Hey AETHER"). Renaming the assistant does not train a new wake model. Use `aether call`
-for immediate voice without a wake word. No custom AETHER neural model is bundled or
+The historical browser wake phrase was **Hey Aether**; the browser UI has been removed.
+The separate local neural wake detector still uses the built-in pre-trained detector,
+with its original spoken trigger (not "Hey AETHER"). Renaming the assistant does not
+train a new wake model. Use `aether call` or press `v` in the floating robot for
+immediate voice without a wake word. No custom AETHER neural model is bundled or
 claimed. See [companion styles and memory/voice boundaries](docs/COMPANION-STYLE.md).

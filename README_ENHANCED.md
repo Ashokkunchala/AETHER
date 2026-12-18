@@ -36,8 +36,10 @@ Copy-Item .env.example .env
 uvicorn app.main_enhanced:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Open `http://127.0.0.1:8000` for the browser UI, `/dashboard` for the
-operational dashboard, and `/docs` for the API schema.
+The server exposes APIs only: `/docs` for the API schema and `/health` for
+liveness. It serves no browser UI (`/`, `/dashboard`, `/life` and `/static/*`
+return 404). Use the terminal client (`aether`, `aether ask`, `aether chat`) or
+an authenticated API client.
 
 ## Authentication
 

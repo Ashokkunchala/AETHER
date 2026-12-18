@@ -2,18 +2,25 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from aether.secret_store import secret
+
+_PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
 # Load the repo .env before reading environment-backed fields below.
 try:
     from dotenv import load_dotenv
 
-    _env_path = Path(__file__).resolve().parents[2] / ".env"
+    _env_path = _PROJECT_ROOT / ".env"
     if _env_path.exists():
         load_dotenv(_env_path, override=False)
 except ImportError:  # pragma: no cover - dotenv is optional for library use
     pass
 
 
-from aether.secret_store import secret
+def _project_path(raw: str) -> Path:
+    """Anchor relative data/model paths to the repo root for global CLI use."""
+    path = Path(raw).expanduser()
+    return path if path.is_absolute() else _PROJECT_ROOT / path
 
 
 @dataclass
@@ -39,7 +46,7 @@ class AETHERConfig:
     wakeword_enabled: bool = os.getenv("AETHER_WAKEWORD_ENABLED", "true").lower() == "true"
     wakeword_model: str = os.getenv("AETHER_WAKEWORD_MODEL", "hey_jarvis")
     wakeword_threshold: float = float(os.getenv("AETHER_WAKEWORD_THRESHOLD", "0.5"))
-    wakeword_models_dir: Path = Path(os.getenv("AETHER_WAKEWORD_MODELS_DIR", "aether/models/wakeword"))
+    wakeword_models_dir: Path = field(default_factory=lambda: _project_path(os.getenv("AETHER_WAKEWORD_MODELS_DIR", "aether/models/wakeword")))
 
     # VAD
     vad_enabled: bool = True
@@ -81,7 +88,7 @@ class AETHERConfig:
 
     # Memory
     memory_enabled: bool = True
-    memory_path: Path = Path("data/memory/chroma")
+    memory_path: Path = field(default_factory=lambda: _project_path("data/memory/chroma"))
     embedding_model: str = "all-MiniLM-L6-v2"
 
     # Proactivity

@@ -47,6 +47,16 @@ def test_browser_action_declaration_is_documented():
     assert 'approval' in decl['description'].lower()
 
 
+def test_browser_action_declaration_distinguishes_listing_from_reading_tabs():
+    decl = next(t for t in voice_tools.TOOL_DECLARATIONS if t['name'] == 'browser_action')
+    description = decl['description']
+    assert 'LIST open tabs' in description
+    assert "action='list_tabs'" in description
+    assert "action='read_tabs'" in description
+    action_help = decl['parameters']['properties']['action']['description']
+    assert 'list_tabs' in action_help and 'read_tabs' in action_help
+
+
 # --------------------------------------------------------------------------
 # browser_status
 # --------------------------------------------------------------------------

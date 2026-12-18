@@ -16,6 +16,7 @@ import httpx
 
 from aether.telemetry import record_runtime_event
 from app.config import Settings
+from app.usage import estimate_tokens, gemini_token_counts, openai_token_counts, record_usage
 
 logger = logging.getLogger("aether.providers")
 
@@ -104,17 +105,24 @@ def _system_of(messages: Sequence[dict[str, str]]) -> str:
     return ""
 
 
+def _estimate_prompt_tokens(messages: Sequence[dict[str, str]]) -> int:
+    """Rough prompt size for providers that do not report usage on a stream."""
+    return sum(estimate_tokens(str(message.get("content") or "")) for message in messages)
+
+
 def complete_chat(
     settings: Settings,
     provider_order: Sequence[str],
     messages: list[dict[str, str]],
     temperature: float = 0.8,
     gemini_client: Any = None,
+    source: str | None = None,
 ) -> tuple[str, str]:
     """Run a non-streaming chat across providers with automatic fallback.
 
     Returns ``(provider/model, reply_text)``. Raises ``RuntimeError`` when every
-    configured provider fails.
+    configured provider fails. ``source`` labels metering events (e.g.
+    ``"chat"``, ``"coach_workout"``) in the local usage store.
     """
     if not provider_order:
         raise RuntimeError(NO_PROVIDER_DETAIL)
@@ -134,10 +142,28 @@ def complete_chat(
                 )
                 reply = (response.text or "").strip()
                 model = settings.gemini_model
+                usage = gemini_token_counts(response)
             else:
-                model, reply = openai_compatible_chat(settings, provider, messages, temperature)
+                model, reply = openai_compatible_chat(
+                    settings, provider, messages, temperature, source=source
+                )
+                usage = None
             if not reply:
                 raise RuntimeError("The AI returned an empty response")
+            if provider == "gemini":
+                if usage is None:
+                    record_usage(
+                        provider, model,
+                        prompt_tokens=_estimate_prompt_tokens(messages),
+                        completion_tokens=estimate_tokens(reply),
+                        source=source, estimated=True,
+                    )
+                else:
+                    record_usage(
+                        provider, model,
+                        prompt_tokens=usage[0], completion_tokens=usage[1],
+                        source=source,
+                    )
             if provider != provider_order[0]:
                 logger.warning("AI provider fallback succeeded: %s", provider)
             record_runtime_event("provider", provider=provider, model=model,
@@ -166,23 +192,28 @@ def stream_chat(
     messages: list[dict[str, str]],
     temperature: float = 0.8,
     gemini_client: Any = None,
+    source: str | None = None,
 ) -> Iterator[dict[str, Any]]:
     """Yield SSE-ready chat events: ``{"text": ...}`` deltas, then a terminal
     ``{"done": True, "model": ...}`` or ``{"error": ...}`` event.
 
     A provider is abandoned before any text has been emitted so the next
-    configured provider can take over invisibly.
+    configured provider can take over invisibly. Completed streams are
+    recorded in the local usage store (``source`` labels the event).
     """
     if not provider_order:
         yield {"error": NO_PROVIDER_DETAIL}
         return
     system_instruction = _system_of(messages)
     contents = openai_to_gemini_contents(messages)
+    prompt_tokens_estimate = _estimate_prompt_tokens(messages)
     for provider in provider_order:
         started = time.perf_counter()
         emitted = False
         model = ""
         stream = None
+        streamed_parts: list[str] = []
+        usage: tuple[int, int] | None = None
         try:
             if provider == "gemini":
                 if gemini_client is None:
@@ -194,15 +225,37 @@ def stream_chat(
                     config={"system_instruction": system_instruction, "temperature": temperature},
                 )
                 for chunk in stream:
+                    chunk_usage = gemini_token_counts(chunk)
+                    if chunk_usage is not None:
+                        usage = chunk_usage
                     delta = getattr(chunk, "text", None)
                     if delta:
                         emitted = True
+                        streamed_parts.append(delta)
                         yield {"text": delta}
             else:
                 model = provider_model(settings, provider)
-                for delta in openai_compatible_stream(settings, provider, messages, temperature):
+                for delta in openai_compatible_stream(
+                    settings, provider, messages, temperature, source=source
+                ):
                     emitted = True
+                    streamed_parts.append(delta)
                     yield {"text": delta}
+            if provider == "gemini":
+                output_text = "".join(streamed_parts)
+                if usage is None:
+                    record_usage(
+                        provider, model,
+                        prompt_tokens=prompt_tokens_estimate,
+                        completion_tokens=estimate_tokens(output_text),
+                        source=source, estimated=True,
+                    )
+                else:
+                    record_usage(
+                        provider, model,
+                        prompt_tokens=usage[0], completion_tokens=usage[1],
+                        source=source,
+                    )
             record_runtime_event("provider", provider=provider, model=model,
                                  elapsed=time.perf_counter() - started, success=True)
             yield {"done": True, "model": f"{provider}/{model}"}
@@ -244,8 +297,17 @@ def _headers(settings: Settings, provider: str) -> dict[str, str]:
     return headers
 
 
-def openai_compatible_chat(settings: Settings, provider: str, messages: list[dict], temperature: float = 0.8) -> tuple[str, str]:
-    """Call OpenRouter or Groq and return (model, response text)."""
+def openai_compatible_chat(
+    settings: Settings,
+    provider: str,
+    messages: list[dict],
+    temperature: float = 0.8,
+    source: str | None = None,
+) -> tuple[str, str]:
+    """Call OpenRouter or Groq and return (model, response text).
+
+    Reported token usage is recorded in the local usage store.
+    """
     if provider not in _PROVIDER_DETAILS:
         raise ValueError("Unsupported OpenAI-compatible provider")
     endpoint, _, model_field = _PROVIDER_DETAILS[provider]
@@ -264,15 +326,42 @@ def openai_compatible_chat(settings: Settings, provider: str, messages: list[dic
     text = choices[0].get("message", {}).get("content") if choices else None
     if not isinstance(text, str) or not text.strip():
         raise RuntimeError("AI provider returned an empty response")
+    usage = openai_token_counts(data)
+    if usage is None:
+        record_usage(
+            provider, model,
+            prompt_tokens=_estimate_prompt_tokens(messages),
+            completion_tokens=estimate_tokens(text),
+            source=source, estimated=True,
+        )
+    else:
+        record_usage(
+            provider, model,
+            prompt_tokens=usage[0], completion_tokens=usage[1],
+            source=source,
+        )
     return model, text.strip()
 
 
-def openai_compatible_stream(settings: Settings, provider: str, messages: list[dict], temperature: float = 0.8) -> Iterator[str]:
-    """Yield content deltas from an OpenAI-compatible SSE endpoint."""
+def openai_compatible_stream(
+    settings: Settings,
+    provider: str,
+    messages: list[dict],
+    temperature: float = 0.8,
+    source: str | None = None,
+) -> Iterator[str]:
+    """Yield content deltas from an OpenAI-compatible SSE endpoint.
+
+    OpenAI-compatible streams do not report usage without a non-standard
+    ``stream_options`` request, so completed streams are metered with a rough
+    token estimate flagged ``estimated``.
+    """
     if provider not in _PROVIDER_DETAILS:
         raise ValueError("Unsupported OpenAI-compatible provider")
     endpoint, _, model_field = _PROVIDER_DETAILS[provider]
-    payload = {"model": getattr(settings, model_field), "messages": messages, "temperature": temperature, "stream": True}
+    model = getattr(settings, model_field)
+    payload = {"model": model, "messages": messages, "temperature": temperature, "stream": True}
+    emitted_parts: list[str] = []
     with httpx.stream(
         "POST",
         endpoint,
@@ -297,4 +386,11 @@ def openai_compatible_stream(settings: Settings, provider: str, messages: list[d
                 continue
             delta = choices[0].get("delta", {}).get("content")
             if isinstance(delta, str) and delta:
+                emitted_parts.append(delta)
                 yield delta
+    record_usage(
+        provider, model,
+        prompt_tokens=_estimate_prompt_tokens(messages),
+        completion_tokens=estimate_tokens("".join(emitted_parts)),
+        source=source, estimated=True,
+    )

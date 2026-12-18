@@ -17,7 +17,6 @@ def client_for(monkeypatch, tmp_path):
 def test_life_manager_requires_authentication(monkeypatch, tmp_path):
     with client_for(monkeypatch, tmp_path) as client:
         assert client.get("/api/life/tasks").status_code == 401
-        assert client.get("/life").status_code == 200
 
 
 def test_tasks_create_prioritize_complete_and_delete(monkeypatch, tmp_path):
