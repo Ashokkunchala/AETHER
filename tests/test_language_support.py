@@ -88,6 +88,8 @@ def test_chat_endpoint_rejects_unsupported_language(monkeypatch, language):
 def test_chat_endpoint_accepts_supported_language(monkeypatch, language):
     """Validation passes and the provider call is stubbed so the test stays offline."""
     monkeypatch.setenv("AETHER_API_TOKEN", TOKEN)
+    # CI has no provider keys, so the endpoint answers 503 before the stubbed provider call.
+    monkeypatch.setattr("app.main.configured_provider_order", lambda *args, **kwargs: ["gemini"])
     monkeypatch.setattr(
         "app.main.complete_chat",
         lambda *args, **kwargs: ("stub-model", "hello"),
